@@ -5,6 +5,8 @@ import { type AuthEntity, IHttpResponse } from "../../../../common/interfaces";
 import { buildHttpResponse } from "../../../../common/utils";
 import { DeleteOwnAccountDto } from "../../application/dto/delete-own-account.dto";
 import { DeleteOwnAccountUsecase } from "../../application/use-cases/delete-own-account.usecase";
+import { SignUpCodeDto } from "../../application/dto/sign-up-code.dto";
+import { SignUpVerificationService } from "../../application/sign-up-verification.service";
 import { SignUpDto } from "../../application/dto/sign-up.dto";
 import { SetApprovalPinDto } from "../../application/dto/set-approval-pin.dto";
 import { SetApprovalPinUsecase } from "../../application/use-cases/set-approval-pin.usecase";
@@ -26,6 +28,7 @@ export class AuthController {
   constructor(
     private readonly signInStaffUsecase: SignInStaffUsecase,
     private readonly signUpUsecase: SignUpUsecase,
+    private readonly signUpVerification: SignUpVerificationService,
     private readonly fetchAuthProfileUsecase: FetchAuthProfileUsecase,
     private readonly switchBranchUsecase: SwitchBranchUsecase,
     private readonly updateOwnProfileUsecase: UpdateOwnProfileUsecase,
@@ -35,6 +38,15 @@ export class AuthController {
   ) {}
 
   // ponytail: per-IP, in-memory counters (per instance); move to a shared store if the API scales out. Behind a proxy, enable `trust proxy`.
+  @Post("/signup/code")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
+  async sendSignUpCode(@Body() dto: SignUpCodeDto): Promise<IHttpResponse<null>> {
+    await this.signUpVerification.sendCode(dto.email);
+    return buildHttpResponse(null, AUTH_SUCCESS_MESSAGES.SIGN_UP_CODE_SENT);
+  }
+
   @Post("/signup")
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })

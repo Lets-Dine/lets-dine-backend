@@ -33,7 +33,11 @@ export class SetApprovalPinUsecase {
     // Together: a changed PIN with no record of it, or a record of a change that did not happen, is worse than neither.
     await this.userRepository.$transaction(async tx => {
       await this.userRepository.update(user.id, { approvalPinHash }, tx);
-      await this.auditLogService.record({ action: AuditAction.approval_pin_changed, subject: authEntity.name, detail: "Approval PIN set" }, authEntity, tx);
+      await this.auditLogService.record(
+        { action: AuditAction.approval_pin_changed, subject: authEntity.name, detail: "Approval PIN set" },
+        authEntity,
+        tx
+      );
     });
   }
 }

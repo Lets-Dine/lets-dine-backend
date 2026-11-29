@@ -10,7 +10,10 @@ import { UpdateOwnProfileInput } from "../../interfaces/http/validations/update-
 export class UpdateOwnProfileUsecase {
   constructor(private readonly userRepository: UserRepository) {}
 
-  async execute(dto: UpdateOwnProfileInput, authEntity: AuthEntity): Promise<{ name: string; phone: string | null; avatarUrl: string | null }> {
+  async execute(
+    dto: UpdateOwnProfileInput,
+    authEntity: AuthEntity
+  ): Promise<{ name: string; phone: string | null; avatarUrl: string | null }> {
     if (dto.phone) {
       const owner = await this.userRepository.findByPhone(dto.phone);
       if (owner && owner.id !== authEntity.sub) throw new ConflictException(AUTH_ERROR_MESSAGES.PHONE_TAKEN);

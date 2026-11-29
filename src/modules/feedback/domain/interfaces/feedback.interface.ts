@@ -2,11 +2,12 @@ import { FeedbackStatus, FeedbackType, StaffRole } from "@prisma/client";
 
 export interface IFeedback {
   id: string;
-  restaurantId: string;
+  /** Null for a message from the website contact form. */
+  restaurantId: string | null;
   branchId: string | null;
   senderName: string;
   senderEmail: string;
-  senderRole: StaffRole;
+  senderRole: StaffRole | null;
   type: FeedbackType;
   message: string;
   screenshotUrl: string | null;
@@ -17,5 +18,5 @@ export interface IFeedback {
 
 /** What the operator's inbox shows: the note plus which restaurant sent it. */
 export interface IFeedbackWithRestaurant extends IFeedback {
-  restaurantName: string;
+  restaurantName: string | null;
 }

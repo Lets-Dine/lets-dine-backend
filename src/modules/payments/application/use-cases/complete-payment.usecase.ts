@@ -106,7 +106,6 @@ export class CompletePaymentUsecase {
       }
 
       // The invoice is made out to the customer on the bill unless the cashier names someone else (a company, say).
-      // A customer has no PAN on file, so without one typed at the till this stays an abbreviated invoice.
       const defaultBuyerName =
         dto.buyerName || !customerId
           ? null

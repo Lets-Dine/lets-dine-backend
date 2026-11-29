@@ -6,6 +6,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { ZodValidationPipe } from "nestjs-zod";
 import { DomainExceptionFilter } from "./common/exceptions/filters/domain-exception.filter";
 import { RequestLoggerMiddleware } from "./common/middleware/request-logger.middleware";
+import { EmailModule } from "./common/email";
 import { PrismaModule } from "./common/prisma";
 import { AddOnsModule } from "./modules/add-ons/add-ons.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
@@ -43,6 +44,7 @@ import { AppController } from "./app.controller";
 @Module({
   imports: [
     PrismaModule,
+    EmailModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     JwtModule.register({

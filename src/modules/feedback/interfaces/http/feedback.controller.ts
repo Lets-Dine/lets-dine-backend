@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AbilityGuard, AuthGuard, AuthUser, CheckPolicies, checkPermissionRules, PlatformGuard } from "../../../../common/auth";
 import { type AuthEntity, IHttpResponse, PaginatedResponse } from "../../../../common/interfaces";
 import { ParseUuidPipe } from "../../../../common/pipes";
@@ -7,7 +8,8 @@ import {
   CreateUploadSignatureUsecase,
   type IUploadSignature,
 } from "../../../uploads/application/use-cases/create-upload-signature.usecase";
-import { CreateFeedbackDto, FetchFeedbackDto, UpdateFeedbackStatusDto } from "../../application/dto/feedback.dto";
+import { CreateContactDto, CreateFeedbackDto, FetchFeedbackDto, UpdateFeedbackStatusDto } from "../../application/dto/feedback.dto";
+import { SendContactUsecase } from "../../application/use-cases/send-contact.usecase";
 import { SendFeedbackUsecase } from "../../application/use-cases/send-feedback.usecase";
 import { UpdateFeedbackStatusUsecase } from "../../application/use-cases/update-feedback-status.usecase";
 import { FEEDBACK_SUCCESS_MESSAGES } from "../../domain/constants";
@@ -40,6 +42,22 @@ export class FeedbackController {
       this.signer.sign(`lets-dine/${authEntity.restaurantId}/feedback`),
       FEEDBACK_SUCCESS_MESSAGES.SIGNATURE_CREATED
     );
+  }
+}
+
+/** The website's contact form: no sign-in, so it is rate-limited per IP. */
+@Controller("public/contact")
+export class PublicContactController {
+  constructor(private readonly sendContactUsecase: SendContactUsecase) {}
+
+  // ponytail: per-IP, in-memory counters (per instance); move to a shared store if the API scales out.
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
+  async send(@Body() dto: CreateContactDto): Promise<IHttpResponse<null>> {
+    await this.sendContactUsecase.execute(dto);
+    return buildHttpResponse(null, FEEDBACK_SUCCESS_MESSAGES.CONTACT_SENT);
   }
 }
 

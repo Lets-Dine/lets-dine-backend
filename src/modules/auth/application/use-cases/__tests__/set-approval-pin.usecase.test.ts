@@ -11,7 +11,11 @@ async function setup(over: { approvalPinHash?: string | null } = {}) {
   const update = jest.fn();
   const audit = jest.fn();
   const user = { id: manager.sub, isActive: true, pinHash: await hashPin("4821"), approvalPinHash: over.approvalPinHash ?? null };
-  const repo = { findByEmail: jest.fn().mockResolvedValue(user), update, $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn({})) };
+  const repo = {
+    findByEmail: jest.fn().mockResolvedValue(user),
+    update,
+    $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn({})),
+  };
   return { update, audit, usecase: new SetApprovalPinUsecase(repo as never, { record: audit } as never), repo };
 }
 
@@ -39,7 +43,9 @@ describe("SetApprovalPinUsecase", () => {
 
   it("should refuse a role that never approves anything", async () => {
     const { usecase, update } = await setup();
-    await expect(usecase.execute({ currentPin: "4821", approvalPin: "7351" }, buildAuthEntity({ role: StaffRole.STAFF }))).rejects.toThrow(ForbiddenException);
+    await expect(usecase.execute({ currentPin: "4821", approvalPin: "7351" }, buildAuthEntity({ role: StaffRole.STAFF }))).rejects.toThrow(
+      ForbiddenException
+    );
     expect(update).not.toHaveBeenCalled();
   });
 });

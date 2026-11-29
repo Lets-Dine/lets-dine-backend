@@ -10,6 +10,13 @@ export const createFeedbackSchema = z.object({
   pagePath: z.string().trim().max(200).default(""),
 });
 
+/** The public contact form: no account, so the sender says who they are. */
+export const createContactSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().toLowerCase().email().max(200),
+  message: z.string().trim().min(3).max(2000),
+});
+
 export const fetchFeedbackSchema = z.object({
   ...paginationSchema,
   type: z.nativeEnum(FeedbackType).optional(),
@@ -19,4 +26,5 @@ export const fetchFeedbackSchema = z.object({
 export const updateFeedbackStatusSchema = z.object({ status: z.nativeEnum(FeedbackStatus) });
 
 export type CreateFeedbackInput = z.infer<typeof createFeedbackSchema>;
+export type CreateContactInput = z.infer<typeof createContactSchema>;
 export type FetchFeedbackQuery = z.infer<typeof fetchFeedbackSchema>;

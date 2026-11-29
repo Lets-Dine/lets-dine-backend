@@ -46,7 +46,13 @@ export const registerRestaurantSchema = z.object({
 });
 
 /** Self sign-up: the same, but the owner must leave a phone number, which is what stops repeat trials. */
-export const signUpRestaurantSchema = registerRestaurantSchema.extend({ owner: ownerSchema.extend({ phone: phoneSchema }) });
+export const signUpRestaurantSchema = registerRestaurantSchema.extend({
+  owner: ownerSchema.extend({ phone: phoneSchema }),
+  /** The code mailed to `owner.email` by `POST /auth/signup/code`. */
+  emailCode: z.string().regex(/^\d{6}$/, "Enter the 6 digit code"),
+});
+
+export const signUpCodeSchema = z.object({ email: z.string().email().max(180) });
 
 export const claimRestaurantSchema = z.object({
   name: z.string().trim().min(1).max(120),

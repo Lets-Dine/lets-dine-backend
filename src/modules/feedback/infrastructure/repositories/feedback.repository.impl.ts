@@ -28,7 +28,7 @@ class FeedbackRepositoryImpl implements FeedbackRepository {
               orderBy: orderBy ?? { createdAt: "desc" },
               include: { restaurant: { select: { name: true } } },
             })
-            .then(found => found.map(({ restaurant, ...row }) => ({ ...row, restaurantName: restaurant.name }))),
+            .then(found => found.map(({ restaurant, ...row }) => ({ ...row, restaurantName: restaurant?.name ?? null }))),
       options?.returnCount === false ? Promise.resolve(-1) : this.prisma.feedback.count({ where }),
     ]);
     return { rows, count };

@@ -34,7 +34,7 @@ export interface IPaymentCreate {
   currency: string;
   createdBy?: string | null;
   createdByName?: string | null;
-  /** Who the invoice is made out to; both present makes it a full tax invoice, otherwise an abbreviated one. */
+  /** Who the invoice is made out to. */
   buyerName?: string | null;
   buyerPan?: string | null;
   items: IPaymentItemCreate[];

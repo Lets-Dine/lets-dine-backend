@@ -5,6 +5,7 @@ import { BranchesModule } from "../branches/branches.module";
 import { RestaurantsModule } from "../restaurants/restaurants.module";
 import { UsersModule } from "../users/users.module";
 import { NotificationsModule } from "../notifications/notifications.module";
+import { SignUpVerificationService } from "./application/sign-up-verification.service";
 import { AuthTokenService } from "./application/auth-token.service";
 import { DeleteOwnAccountUsecase } from "./application/use-cases/delete-own-account.usecase";
 import { SetApprovalPinUsecase } from "./application/use-cases/set-approval-pin.usecase";
@@ -32,6 +33,7 @@ import { AuthController } from "./interfaces/http/auth.controller";
     BranchScopeService,
     SignInStaffUsecase,
     SignUpUsecase,
+    SignUpVerificationService,
     SwitchBranchUsecase,
     FetchAuthProfileUsecase,
     UpdateOwnProfileUsecase,

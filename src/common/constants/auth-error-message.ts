@@ -17,4 +17,6 @@ export const AUTH_ERROR_MESSAGES = {
     key: "AUTH_SOLE_OWNER_CANNOT_DELETE",
     message: "You are the only owner of a restaurant. Make another owner before deleting your account",
   },
+  EMAIL_CODE_INVALID: { key: "AUTH_EMAIL_CODE_INVALID", message: "That code is wrong or has expired. Request a new one" },
+  EMAIL_CODE_TOO_SOON: { key: "AUTH_EMAIL_CODE_TOO_SOON", message: "A code was just sent. Wait a minute before requesting another" },
 };

@@ -3,12 +3,12 @@ import { IPaginationOptions, PaginatedResponse } from "../../../../common/interf
 import { IFeedback, IFeedbackWithRestaurant } from "../interfaces/feedback.interface";
 
 export interface IFeedbackCreate {
-  restaurantId: string;
-  branchId: string;
-  senderId: string;
+  restaurantId: string | null;
+  branchId: string | null;
+  senderId: string | null;
   senderName: string;
   senderEmail: string;
-  senderRole: StaffRole;
+  senderRole: StaffRole | null;
   type: FeedbackType;
   message: string;
   screenshotUrl: string | null;
