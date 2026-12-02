@@ -34,6 +34,26 @@ export function resolveComparisonRanges(
   };
 }
 
+/**
+ * A caller-chosen window: whole restaurant-local days `from`..`to` inclusive ("2026-01-14"). "previous" is the same
+ * length immediately before it, so the two compare like for like.
+ */
+export function resolveCustomRanges(from: string, to: string, timeZone: string): { current: IAnalyticsRange; previous: IAnalyticsRange } {
+  const start = zonedMidnight(from, timeZone);
+  const end = zonedMidnight(new Date(Date.parse(to) + DAY_MS).toISOString().slice(0, 10), timeZone);
+  return {
+    current: { from: start, to: end },
+    previous: { from: new Date(start.getTime() - (end.getTime() - start.getTime())), to: start },
+  };
+}
+
+/** Midnight of a "YYYY-MM-DD" calendar date in `timeZone`, as a real UTC instant. */
+function zonedMidnight(date: string, timeZone: string): Date {
+  const [year, month, day] = date.split("-").map(Number);
+  const offset = zonedOffsetMs(new Date(Date.UTC(year, month - 1, day, 12)), timeZone);
+  return new Date(Date.UTC(year, month - 1, day) - offset);
+}
+
 export function comparisonPercentageDiff(current: number, previous: number): number {
   if (previous === 0) return current === 0 ? 0 : 100;
   return Number((((current - previous) / previous) * 100).toFixed(2));

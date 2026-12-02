@@ -16,6 +16,15 @@ import {
   RevenueTrendGranularity,
   ITopSellingDish,
 } from "../../domain/interfaces/analytics.interface";
+import {
+  ICategoryRevenue,
+  IDishSales,
+  IOrderTypeTotals,
+  IOrderWindowTotals,
+  IPrepTime,
+  ITableTurnover,
+  IWeekdayHourCell,
+} from "../../domain/interfaces/analytics-report.interface";
 import { AnalyticsFetchOptions, AnalyticsRepository } from "../../domain/repositories/analytics.repository";
 
 const DEFAULT_DISH_LIMIT = 20;
@@ -301,6 +310,284 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
         };
       })
       .sort((a, b) => b.grossRevenue - a.grossRevenue || a.branchName.localeCompare(b.branchName));
+  }
+
+  /*
+   * ── Report aggregates ──────────────────────────────────────────────────────────────────────────
+   * Each of these is one grouped query: the database does the counting, only the finished rows travel.
+   * They lean on `orders(restaurant_id, created_at DESC)` and `order_items(order_id)`. `created_at` is a UTC
+   * `timestamp`, so the range filters stay on the raw column (index-friendly) and only the grouping key is
+   * moved to the restaurant's wall clock. Aliases passed to `scopeSql` are fixed literals, never input.
+   */
+
+  async fetchOrderWindowTotals(
+    scope: IAnalyticsScope,
+    current: IAnalyticsRange,
+    previous: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<{ current: IOrderWindowTotals; previous: IOrderWindowTotals }> {
+    const prisma = options?.tx ?? this.prisma;
+    const cancelled = Prisma.sql`${OrderStatus.CANCELLED}::"OrderStatus"`;
+    const completed = Prisma.sql`${OrderStatus.COMPLETED}::"OrderStatus"`;
+
+    // The two windows are adjacent, so one scan over both is split by which side of `current.from` a row falls on.
+    const rows = await prisma.$queryRaw<
+      { is_current: boolean; orders: number; cancelled: number; completed: number; completed_total: bigint }[]
+    >`
+      SELECT
+        (created_at >= ${current.from}) AS is_current,
+        (COUNT(*) FILTER (WHERE status <> ${cancelled}))::int AS orders,
+        (COUNT(*) FILTER (WHERE status = ${cancelled}))::int AS cancelled,
+        (COUNT(*) FILTER (WHERE status = ${completed}))::int AS completed,
+        COALESCE(SUM(total) FILTER (WHERE status = ${completed}), 0)::bigint AS completed_total
+      FROM orders
+      WHERE ${this.scopeSql("orders", scope)}
+        AND created_at >= ${previous.from}
+        AND created_at < ${current.to}
+      GROUP BY 1
+    `;
+
+    const empty: IOrderWindowTotals = { orders: 0, cancelled: 0, completed: 0, completedTotal: 0 };
+    const read = (isCurrent: boolean): IOrderWindowTotals => {
+      const row = rows.find(candidate => candidate.is_current === isCurrent);
+      return row
+        ? { orders: row.orders, cancelled: row.cancelled, completed: row.completed, completedTotal: Number(row.completed_total) }
+        : empty;
+    };
+    return { current: read(true), previous: read(false) };
+  }
+
+  async fetchDishesServed(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<number> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const [row] = await prisma.$queryRaw<{ units: bigint }[]>`
+      SELECT COALESCE(SUM(oi.quantity), 0)::bigint AS units
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+        AND oi.status = ${OrderItemStatus.SERVED}::"OrderItemStatus"
+    `;
+
+    return Number(row?.units ?? 0n);
+  }
+
+  async fetchWeekdayHourOrders(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    timeZone: string,
+    options?: AnalyticsFetchOptions
+  ): Promise<IWeekdayHourCell[]> {
+    const prisma = options?.tx ?? this.prisma;
+
+    return prisma.$queryRaw<IWeekdayHourCell[]>`
+      SELECT
+        EXTRACT(ISODOW FROM local_at)::int AS weekday,
+        EXTRACT(HOUR FROM local_at)::int AS hour,
+        COUNT(*)::int AS orders
+      FROM (
+        SELECT created_at AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}::text AS local_at
+        FROM orders
+        WHERE ${this.scopeSql("orders", scope)}
+          AND status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+          AND created_at >= ${range.from} AND created_at < ${range.to}
+      ) placed
+      GROUP BY 1, 2
+    `;
+  }
+
+  async fetchOrderTypeTotals(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IOrderTypeTotals[]> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const rows = await prisma.$queryRaw<{ order_type: string; orders: number; total: bigint }[]>`
+      SELECT order_type::text AS order_type, COUNT(*)::int AS orders, COALESCE(SUM(total), 0)::bigint AS total
+      FROM orders
+      WHERE ${this.scopeSql("orders", scope)}
+        AND status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND created_at >= ${range.from} AND created_at < ${range.to}
+      GROUP BY 1
+      ORDER BY orders DESC
+    `;
+
+    return rows.map(row => ({ orderType: row.order_type, orders: row.orders, total: Number(row.total) }));
+  }
+
+  async fetchCategoryRevenue(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<ICategoryRevenue[]> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const rows = await prisma.$queryRaw<{ category_id: string; name: string; emoji: string; revenue: bigint; units: bigint }[]>`
+      SELECT
+        c.id::text AS category_id,
+        c.name,
+        c.emoji,
+        SUM(oi.unit_price * oi.quantity)::bigint AS revenue,
+        SUM(oi.quantity)::bigint AS units
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      JOIN dishes d ON d.id = oi.dish_id
+      JOIN menu_categories c ON c.id = d.category_id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND oi.status <> ${OrderItemStatus.CANCELLED}::"OrderItemStatus"
+        AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+      GROUP BY c.id, c.name, c.emoji
+      ORDER BY revenue DESC
+    `;
+
+    return rows.map(row => ({
+      categoryId: row.category_id,
+      name: row.name,
+      emoji: row.emoji,
+      revenue: Number(row.revenue),
+      units: Number(row.units),
+    }));
+  }
+
+  async fetchTableTurnover(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    limit: number,
+    options?: AnalyticsFetchOptions
+  ): Promise<ITableTurnover[]> {
+    const prisma = options?.tx ?? this.prisma;
+    const completed = Prisma.sql`${OrderStatus.COMPLETED}::"OrderStatus"`;
+
+    const rows = await prisma.$queryRaw<{ table_id: string; name: string; orders: number; revenue: bigint; average_minutes: number | null }[]>`
+      SELECT
+        t.id::text AS table_id,
+        t.name,
+        COUNT(*)::int AS orders,
+        COALESCE(SUM(o.total) FILTER (WHERE o.status = ${completed}), 0)::bigint AS revenue,
+        (AVG(EXTRACT(EPOCH FROM (o.completed_at - o.created_at)) / 60.0)
+          FILTER (WHERE o.status = ${completed} AND o.completed_at IS NOT NULL))::float8 AS average_minutes
+      FROM orders o
+      JOIN dining_tables t ON t.id = o.table_id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+      GROUP BY t.id, t.name
+      ORDER BY revenue DESC, orders DESC
+      LIMIT ${limit}
+    `;
+
+    return rows.map(row => ({
+      tableId: row.table_id,
+      name: row.name,
+      orders: row.orders,
+      revenue: Number(row.revenue),
+      averageMinutes: row.average_minutes,
+    }));
+  }
+
+  async fetchPrepTimes(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IPrepTime> {
+    const prisma = options?.tx ?? this.prisma;
+
+    // An item keeps only its latest status time, so only lines still at READY say when they became ready:
+    // dishes waiting at the pass, and delivery lines (which never reach SERVED).
+    const lines = Prisma.sql`
+      SELECT oi.dish_id, oi.dish_name_snapshot AS name,
+             EXTRACT(EPOCH FROM (oi.status_updated_at - o.accepted_at)) / 60.0 AS minutes
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND o.accepted_at IS NOT NULL
+        AND oi.status = ${OrderItemStatus.READY}::"OrderItemStatus"
+        AND oi.status_updated_at >= o.accepted_at
+        AND o.created_at >= ${range.from} AND o.created_at < ${range.to}`;
+
+    const [overall, slowest] = await Promise.all([
+      prisma.$queryRaw<{ average: number | null; p90: number | null; samples: number }[]>`
+        WITH lines AS (${lines})
+        SELECT AVG(minutes)::float8 AS average,
+               (percentile_disc(0.9) WITHIN GROUP (ORDER BY minutes))::float8 AS p90,
+               COUNT(*)::int AS samples
+        FROM lines`,
+      prisma.$queryRaw<{ dish_id: string; name: string; average: number; samples: number }[]>`
+        WITH lines AS (${lines})
+        SELECT dish_id::text AS dish_id, MIN(name) AS name, AVG(minutes)::float8 AS average, COUNT(*)::int AS samples
+        FROM lines
+        GROUP BY dish_id
+        HAVING COUNT(*) >= 2
+        ORDER BY average DESC
+        LIMIT 5`,
+    ]);
+
+    return {
+      averageMinutes: overall[0]?.average ?? null,
+      p90Minutes: overall[0]?.p90 ?? null,
+      samples: overall[0]?.samples ?? 0,
+      slowest: slowest.map(row => ({ dishId: row.dish_id, name: row.name, averageMinutes: row.average, samples: row.samples })),
+    };
+  }
+
+  async fetchDishSales(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IDishSales[]> {
+    const prisma = options?.tx ?? this.prisma;
+    const branchIds = scope.branchIds ?? null;
+
+    // Ratings are all-time and visible-only, like the menu's own dish stats; sales are the window's.
+    const rows = await prisma.$queryRaw<
+      {
+        dish_id: string;
+        name: string;
+        is_available: boolean;
+        is_archived: boolean;
+        units: number;
+        revenue: bigint;
+        avg_rating: number | null;
+        rating_count: number;
+        recommend_rate: number | null;
+      }[]
+    >`
+      WITH sold AS (
+        SELECT oi.dish_id, SUM(oi.quantity)::int AS units, SUM(oi.unit_price * oi.quantity)::bigint AS revenue
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.id
+        WHERE ${this.scopeSql("o", scope)}
+          AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+          AND oi.status <> ${OrderItemStatus.CANCELLED}::"OrderItemStatus"
+          AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+        GROUP BY oi.dish_id
+      ),
+      rated AS (
+        SELECT dish_id,
+               AVG(overall)::float8 AS avg_rating,
+               COUNT(*)::int AS rating_count,
+               AVG(CASE WHEN would_order_again THEN 1.0 ELSE 0.0 END)::float8 AS recommend_rate
+        FROM dish_reviews
+        WHERE restaurant_id = ${scope.restaurantId}::uuid AND NOT is_hidden
+        GROUP BY dish_id
+      )
+      SELECT d.id::text AS dish_id, d.name, d.is_available, d.is_archived,
+             COALESCE(s.units, 0) AS units, COALESCE(s.revenue, 0)::bigint AS revenue,
+             r.avg_rating, COALESCE(r.rating_count, 0) AS rating_count, r.recommend_rate
+      FROM dishes d
+      LEFT JOIN sold s ON s.dish_id = d.id
+      LEFT JOIN rated r ON r.dish_id = d.id
+      WHERE d.restaurant_id = ${scope.restaurantId}::uuid
+        AND (${branchIds}::uuid[] IS NULL OR d.branch_id = ANY(${branchIds}::uuid[]))
+        AND (NOT d.is_archived OR COALESCE(s.units, 0) > 0)
+    `;
+
+    return rows.map(row => ({
+      dishId: row.dish_id,
+      name: row.name,
+      isAvailable: row.is_available,
+      isArchived: row.is_archived,
+      units: row.units,
+      revenue: Number(row.revenue),
+      avgRating: row.avg_rating === null ? null : Number(row.avg_rating.toFixed(2)),
+      ratingCount: row.rating_count,
+      recommendRate: row.recommend_rate,
+    }));
+  }
+
+  /** `restaurant_id = … AND branch in scope` for a table aliased `alias` (a fixed literal, never input). */
+  private scopeSql(alias: "orders" | "o", scope: IAnalyticsScope): Prisma.Sql {
+    const table = Prisma.raw(alias);
+    const branchIds = scope.branchIds ?? null;
+    return Prisma.sql`${table}.restaurant_id = ${scope.restaurantId}::uuid AND (${branchIds}::uuid[] IS NULL OR ${table}.branch_id = ANY(${branchIds}::uuid[]))`;
   }
 
   /** `orders`/`payments` both carry `restaurantId` and `branchId` directly. */

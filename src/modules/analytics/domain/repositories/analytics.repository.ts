@@ -1,5 +1,14 @@
 import { PrismaTransaction } from "../../../../common/prisma";
 import {
+  ICategoryRevenue,
+  IOrderTypeTotals,
+  IDishSales,
+  IOrderWindowTotals,
+  IPrepTime,
+  ITableTurnover,
+  IWeekdayHourCell,
+} from "../interfaces/analytics-report.interface";
+import {
   IAnalyticsRange,
   IAnalyticsScope,
   IBranchPerformance,
@@ -71,4 +80,36 @@ export abstract class AnalyticsRepository {
     range: IAnalyticsRange,
     options?: AnalyticsFetchOptions
   ): Promise<IProfitLossFigures>;
+
+  /** Both windows' order counts in one scan. `previous.to` must equal `current.from`. */
+  abstract fetchOrderWindowTotals(
+    scope: IAnalyticsScope,
+    current: IAnalyticsRange,
+    previous: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<{ current: IOrderWindowTotals; previous: IOrderWindowTotals }>;
+  /** Units on SERVED lines of orders placed in the range. */
+  abstract fetchDishesServed(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<number>;
+  /** Non-cancelled orders per ISO weekday and restaurant-local hour; empty cells are not returned. */
+  abstract fetchWeekdayHourOrders(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    timeZone: string,
+    options?: AnalyticsFetchOptions
+  ): Promise<IWeekdayHourCell[]>;
+  /** Non-cancelled orders and their totals per order type; a type with no orders is not returned. */
+  abstract fetchOrderTypeTotals(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IOrderTypeTotals[]>;
+  /** Item revenue by menu category, largest first. */
+  abstract fetchCategoryRevenue(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<ICategoryRevenue[]>;
+  /** Dine-in tables, highest completed revenue first. */
+  abstract fetchTableTurnover(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    limit: number,
+    options?: AnalyticsFetchOptions
+  ): Promise<ITableTurnover[]>;
+  /** Accepted → ready, over dish lines currently sitting at READY (an item keeps only its latest status time). */
+  abstract fetchPrepTimes(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IPrepTime>;
+  /** Every non-archived dish (plus archived ones that sold in the range) with its units, revenue and all-time rating. */
+  abstract fetchDishSales(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IDishSales[]>;
 }
