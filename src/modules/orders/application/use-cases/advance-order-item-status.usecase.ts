@@ -6,9 +6,11 @@ import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
 import { InventoryService } from "../../../inventory/application/inventory.service";
 import { ORDER_ITEM_READY } from "../../../notifications/domain/constants";
+import { KITCHEN_TICKET_UPDATED } from "../kitchen-ticket.service";
 import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
 import { OrderItemEntity } from "../../domain/entity/order-item.entity";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
+import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticket.repository";
 import { OrderRepository } from "../../domain/repositories/order.repository";
 import { deriveOrderStatus } from "../../domain/utils/order-status.util";
 import { AdvanceOrderItemStatusInput } from "../../interfaces/http/validations/advance-order-item-status.validation";
@@ -24,7 +26,8 @@ export class AdvanceOrderItemStatusUsecase {
     private readonly orderRepository: OrderRepository,
     private readonly auditLogService: AuditLogService,
     private readonly inventoryService: InventoryService,
-    private readonly eventEmitter: EventEmitter2
+    private readonly eventEmitter: EventEmitter2,
+    private readonly ticketRepository: KitchenTicketRepository
   ) {}
 
   /** `announce: false` for a till handing food straight over: nobody needs a "ready to serve" push for what is already served. */
@@ -52,7 +55,12 @@ export class AdvanceOrderItemStatusUsecase {
         });
       }
 
-      const afterItemUpdate = await this.orderRepository.updateItemStatus(itemId, dto.status, { tx });
+      const afterItemUpdate = await this.orderRepository.updateItemStatus(itemId, dto.status, { tx, from: item.status });
+
+      // The start was a mistake: put back exactly what it took off stock, so the line can be started again.
+      if (dto.status === OrderItemStatus.PENDING) {
+        await this.inventoryService.restoreForItem(item.id, order.branchId, tx);
+      }
 
       // Stock comes off when the kitchen starts the line. Only PENDING can move to PREPARING, and a
       // line is cancellable only while PENDING — so nothing is ever deducted for a cancelled line.
@@ -70,15 +78,16 @@ export class AdvanceOrderItemStatusUsecase {
           tx
         );
       }
-      const status = deriveOrderStatus(afterItemUpdate.items, order.cancelledAt, order.orderType, {
-        paidAt: order.paidAt,
-      });
+      // Every line back at PENDING derives to nothing: the order is simply waiting on the kitchen again.
+      const status =
+        deriveOrderStatus(afterItemUpdate.items, order.cancelledAt, order.orderType, { paidAt: order.paidAt }) ??
+        (order.acceptedAt ? OrderStatus.ACCEPTED : OrderStatus.PENDING);
       const updated =
         status === afterItemUpdate.status
           ? afterItemUpdate
           : await this.orderRepository.update(
               orderId,
-              { status: status ?? order.status, completedAt: status === OrderStatus.COMPLETED ? new Date() : order.completedAt },
+              { status, completedAt: status === OrderStatus.COMPLETED ? new Date() : order.completedAt },
               { tx, actorId: authEntity.sub }
             );
 
@@ -98,6 +107,10 @@ export class AdvanceOrderItemStatusUsecase {
     });
     // After the commit, so nobody is told about a line that a rollback then un-readies.
     if (dto.status === OrderItemStatus.READY && options?.announce !== false) await this.eventEmitter.emitAsync(ORDER_ITEM_READY, result);
+    // The kitchen screen listens to ticket events only: tell it a started line was put back.
+    if (dto.status === OrderItemStatus.PENDING) {
+      for (const ticket of await this.ticketRepository.findByOrder(orderId)) this.eventEmitter.emit(KITCHEN_TICKET_UPDATED, ticket);
+    }
     return result;
   }
 }

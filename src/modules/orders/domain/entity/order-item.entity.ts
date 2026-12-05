@@ -2,12 +2,13 @@ import { OrderItemStatus, OrderType } from "@prisma/client";
 import { IOrderItem } from "../interfaces/order.interface";
 
 /**
- * §20 — the unit that actually moves through the kitchen. One line only ever
- * advances forward, and a served or cancelled line never moves again.
+ * §20 — the unit that actually moves through the kitchen. One line advances forward, and a served
+ * or cancelled line never moves again. The one step back is PREPARING → PENDING, for a start tapped
+ * by mistake: once a line is plated it is food, so READY and later cannot be undone.
  */
 const ALLOWED_ITEM_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
   [OrderItemStatus.PENDING]: [OrderItemStatus.PREPARING, OrderItemStatus.CANCELLED],
-  [OrderItemStatus.PREPARING]: [OrderItemStatus.READY],
+  [OrderItemStatus.PREPARING]: [OrderItemStatus.READY, OrderItemStatus.PENDING],
   [OrderItemStatus.READY]: [OrderItemStatus.SERVED],
   [OrderItemStatus.SERVED]: [],
   [OrderItemStatus.CANCELLED]: [],

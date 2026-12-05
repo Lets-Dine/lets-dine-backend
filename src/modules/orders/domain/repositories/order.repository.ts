@@ -130,8 +130,12 @@ export abstract class OrderRepository {
     totals: IOrderTotalsUpdate,
     options?: { tx?: PrismaTransaction }
   ): Promise<IOrderWithItems>;
-  /** One line's kitchen status — accept/item-advance/item-cancel all funnel through this. */
-  abstract updateItemStatus(itemId: string, status: OrderItemStatus, options?: { tx?: PrismaTransaction }): Promise<IOrderWithItems>;
+  /** One line's kitchen status — accept/item-advance/item-cancel all funnel through this. With `from`, the write only lands if the line is still in that status (else a conflict), so two taps on one line can't both win. */
+  abstract updateItemStatus(
+    itemId: string,
+    status: OrderItemStatus,
+    options?: { tx?: PrismaTransaction; from?: OrderItemStatus }
+  ): Promise<IOrderWithItems>;
   /** Marks every currently-open order on this table COMPLETED in one motion — the till. */
   abstract settleOpenByTableId(tableId: string, restaurantId: string, options?: { tx?: PrismaTransaction }): Promise<IOrderWithItems[]>;
   /**

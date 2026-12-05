@@ -1,0 +1,74 @@
+import { OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
+import { AdvanceOrderItemStatusUsecase } from "../advance-order-item-status.usecase";
+
+const authEntity = { sub: "staff-1", restaurantId: "r1", branchId: "b1" } as any;
+
+function setup(itemStatuses: OrderItemStatus[], orderStatus: OrderStatus) {
+  const build = (statuses: OrderItemStatus[]) => ({
+    id: "o1",
+    restaurantId: "r1",
+    branchId: "b1",
+    status: orderStatus,
+    orderType: OrderType.DINE_IN,
+    acceptedAt: new Date(),
+    cancelledAt: null,
+    paidAt: null,
+    completedAt: null,
+    items: statuses.map((status, i) => ({ id: `i${i}`, status, dishNameSnapshot: "Momo", addOns: [] })),
+  });
+  const before = build(itemStatuses);
+  const after = build(itemStatuses.map((s, i) => (i === 0 ? OrderItemStatus.PENDING : s)));
+  const orderRepository = {
+    $transaction: jest.fn(async (fn: any) => fn({})),
+    findById: jest.fn().mockResolvedValue(before),
+    updateItemStatus: jest.fn().mockResolvedValue(after),
+    update: jest.fn().mockImplementation(async (_id: string, data: any) => ({ ...after, ...data })),
+  };
+  const inventoryService = { consumeForItem: jest.fn(), restoreForItem: jest.fn() };
+  const eventEmitter = { emit: jest.fn(), emitAsync: jest.fn() };
+  const ticketRepository = { findByOrder: jest.fn().mockResolvedValue([{ id: "t1" }]) };
+  const usecase = new AdvanceOrderItemStatusUsecase(
+    orderRepository as any,
+    { record: jest.fn() } as any,
+    inventoryService as any,
+    eventEmitter as any,
+    ticketRepository as any
+  );
+  return { usecase, orderRepository, inventoryService, eventEmitter };
+}
+
+describe("AdvanceOrderItemStatusUsecase — undo a start", () => {
+  it("should give the stock back and drop the order to ACCEPTED when nothing else is cooking", async () => {
+    // Arrange
+    const { usecase, orderRepository, inventoryService, eventEmitter } = setup([OrderItemStatus.PREPARING, OrderItemStatus.PENDING], OrderStatus.PREPARING);
+
+    // Act
+    await usecase.execute("o1", "i0", { status: OrderItemStatus.PENDING }, authEntity);
+
+    // Assert
+    expect(orderRepository.updateItemStatus).toHaveBeenCalledWith("i0", OrderItemStatus.PENDING, expect.objectContaining({ from: OrderItemStatus.PREPARING }));
+    expect(inventoryService.restoreForItem).toHaveBeenCalledWith("i0", "b1", expect.anything());
+    expect(orderRepository.update).toHaveBeenCalledWith("o1", expect.objectContaining({ status: OrderStatus.ACCEPTED }), expect.anything());
+    expect(eventEmitter.emit).toHaveBeenCalledWith("kitchen.ticket.updated", { id: "t1" });
+  });
+
+  it("should keep the order PREPARING while another line is still cooking", async () => {
+    // Arrange
+    const { usecase, orderRepository } = setup([OrderItemStatus.PREPARING, OrderItemStatus.PREPARING], OrderStatus.PREPARING);
+
+    // Act
+    await usecase.execute("o1", "i0", { status: OrderItemStatus.PENDING }, authEntity);
+
+    // Assert
+    expect(orderRepository.update).not.toHaveBeenCalled();
+  });
+
+  it("should refuse to undo a line that is already plated", async () => {
+    // Arrange
+    const { usecase, inventoryService } = setup([OrderItemStatus.READY], OrderStatus.READY);
+
+    // Act & Assert
+    await expect(usecase.execute("o1", "i0", { status: OrderItemStatus.PENDING }, authEntity)).rejects.toBeDefined();
+    expect(inventoryService.restoreForItem).not.toHaveBeenCalled();
+  });
+});

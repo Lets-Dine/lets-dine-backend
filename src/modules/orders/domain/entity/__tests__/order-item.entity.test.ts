@@ -24,5 +24,13 @@ describe("OrderItemEntity", () => {
       expect(buildItem(OrderItemStatus.PENDING, OrderType.DELIVERY).canTransitionTo(OrderItemStatus.PREPARING)).toBe(true);
       expect(buildItem(OrderItemStatus.PREPARING, OrderType.DELIVERY).canTransitionTo(OrderItemStatus.READY)).toBe(true);
     });
+
+    it("should let a started item go back to PENDING, but nothing already plated or later", () => {
+      // Arrange & Act & Assert
+      expect(buildItem(OrderItemStatus.PREPARING).canTransitionTo(OrderItemStatus.PENDING)).toBe(true);
+      expect(buildItem(OrderItemStatus.READY).canTransitionTo(OrderItemStatus.PENDING)).toBe(false);
+      expect(buildItem(OrderItemStatus.SERVED).canTransitionTo(OrderItemStatus.PENDING)).toBe(false);
+      expect(buildItem(OrderItemStatus.PENDING).canTransitionTo(OrderItemStatus.PENDING)).toBe(false);
+    });
   });
 });

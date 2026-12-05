@@ -260,6 +260,20 @@ class InventoryRepositoryImpl implements InventoryRepository {
     }
   }
 
+  async releaseOrderItemUse(orderItemId: string, tx: PrismaTransaction): Promise<string[]> {
+    const movements = await tx.stockMovement.findMany({ where: { reason: "ORDER", orderItemId }, select: { ingredientId: true, delta: true } });
+    for (const { ingredientId, delta } of movements) {
+      await tx.ingredient.update({ where: { id: ingredientId }, data: { quantity: { decrement: delta } } });
+    }
+    const uses = await tx.lotConsumption.findMany({ where: { orderItemId }, select: { lotId: true, quantity: true } });
+    for (const { lotId, quantity } of uses) {
+      await tx.stockLot.update({ where: { id: lotId }, data: { remaining: { increment: quantity } } });
+    }
+    await tx.lotConsumption.deleteMany({ where: { orderItemId } });
+    await tx.stockMovement.deleteMany({ where: { reason: "ORDER", orderItemId } });
+    return [...new Set(movements.map(m => m.ingredientId))];
+  }
+
   async findLotUses(branchId: string, since: Date): Promise<ILotUse[]> {
     const rows = await this.prisma.lotConsumption.findMany({
       where: { createdAt: { gte: since }, lot: { ingredient: { branchId } } },

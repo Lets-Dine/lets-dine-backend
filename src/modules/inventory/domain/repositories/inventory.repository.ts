@@ -198,6 +198,8 @@ export abstract class InventoryRepository {
   abstract clearRecipeLines(ingredientId: string, tx: PrismaTransaction): Promise<void>;
   abstract applyLotUse(allocations: ILotAllocation[], orderItemId: string | undefined, tx: PrismaTransaction): Promise<void>;
   abstract findLotUses(branchId: string, since: Date): Promise<ILotUse[]>;
+  /** Undoes what starting an order line took: puts its stock and lot use back and erases the ORDER movements, as if it never started. Returns the ingredients it touched. */
+  abstract releaseOrderItemUse(orderItemId: string, tx: PrismaTransaction): Promise<string[]>;
   abstract findReviewScores(restaurantId: string, orderIds: string[], dishIds: string[]): Promise<IReviewScores[]>;
   /** Ingredient use (order deductions) since `since`, per ingredient. */
   abstract findUsage(branchId: string, since: Date): Promise<Map<string, IUsage[]>>;

@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { OrderItemStatus, Prisma } from "@prisma/client";
+import { ConflictException } from "../../../../common/exceptions";
 import { buildPaginationQuery } from "../../../../common/helpers";
 import { PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
+import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
 import {
   IOrderCreate,
@@ -309,13 +311,20 @@ class OrderRepositoryImpl implements OrderRepository {
     return this.toOrder(order);
   }
 
-  async updateItemStatus(itemId: string, status: OrderItemStatus, options?: { tx?: PrismaTransaction }): Promise<IOrderWithItems> {
+  async updateItemStatus(
+    itemId: string,
+    status: OrderItemStatus,
+    options?: { tx?: PrismaTransaction; from?: OrderItemStatus }
+  ): Promise<IOrderWithItems> {
     const prisma = options?.tx ?? this.prisma;
-    const item = await prisma.orderItem.update({
-      where: { id: itemId },
-      data: { status, statusUpdatedAt: new Date() },
-      select: { orderId: true },
-    });
+    const data = { status, statusUpdatedAt: new Date() };
+    if (options?.from) {
+      const { count } = await prisma.orderItem.updateMany({ where: { id: itemId, status: options.from }, data });
+      if (count === 0) throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_INVALID_TRANSITION);
+    }
+    const item = options?.from
+      ? await prisma.orderItem.findUniqueOrThrow({ where: { id: itemId }, select: { orderId: true } })
+      : await prisma.orderItem.update({ where: { id: itemId }, data, select: { orderId: true } });
     const order = await prisma.order.findUniqueOrThrow({ where: { id: item.orderId }, include: ORDER_INCLUDE });
     return this.toOrder(order);
   }

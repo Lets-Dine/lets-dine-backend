@@ -45,6 +45,12 @@ export class InventoryService {
     await this.syncAvailability(branchId, [...usage.keys()], tx);
   }
 
+  /** Called when a started line goes back to PENDING: gives back what `consumeForItem` took, and re-opens any dish it sold out. */
+  async restoreForItem(orderItemId: string, branchId: string, tx: PrismaTransaction): Promise<void> {
+    const ingredientIds = await this.inventoryRepository.releaseOrderItemUse(orderItemId, tx);
+    await this.syncAvailability(branchId, ingredientIds, tx);
+  }
+
   /** Whether the restaurant's plan includes automatic consumption. A billing fault never stops the kitchen: it counts as included. */
   private async planAllowsAutoConsume(restaurantId: string): Promise<boolean> {
     try {
