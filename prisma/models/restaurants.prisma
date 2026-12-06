@@ -45,6 +45,16 @@ model Restaurant {
   longitude              Float?          @map("longitude")
   /// The restaurant's own Google Maps / website link; shown to the owner when they claim it.
   googleUrl              String?         @map("google_url")
+  /// Display number for diners (with or without country code); distinct from `whatsappNumber`, which is for wa.me links.
+  phone                  String?         @map("phone")
+  instagramUrl           String?         @map("instagram_url")
+  facebookUrl            String?         @map("facebook_url")
+  tiktokUrl              String?         @map("tiktok_url")
+  websiteUrl             String?         @map("website_url")
+  /// Weekly opening hours: { mon|tue|...|sun: [{ open: "HH:mm", close: "HH:mm" }] }. An empty day is closed; null = not set.
+  openingHours           Json?           @map("opening_hours")
+  /// Off = diners cannot book a table. Staff never need it on.
+  reservationsEnabled    Boolean         @default(false) @map("reservations_enabled")
   /// Null = set up by us and not yet taken over by its owner. Self sign-ups are claimed from the start.
   claimedAt              DateTime?       @default(now()) @map("claimed_at")
   isActive               Boolean         @default(true) @map("is_active")
@@ -78,7 +88,7 @@ model Restaurant {
   paymentTenders      PaymentTender[]
   paymentRefunds      PaymentRefund[]
   invoiceCounters     InvoiceCounter[]
-  expenses           Expense[]
+  expenses            Expense[]
   recurringExpenses   RecurringExpense[]
   cashCloses          CashClose[]
   deliveryPartners    DeliveryPartner[]
@@ -91,6 +101,7 @@ model Restaurant {
   loyaltyEntries      LoyaltyEntry[]
   receivableReminders ReceivableReminder[]
   branches            Branch[]
+  reservations        Reservation[]
 
   fonepayConfig RestaurantFonepayConfig?
   staticQr      RestaurantStaticQr?

@@ -12,4 +12,6 @@ export interface IDishWithStats extends IDish {
   addOnIds: string[];
   /** Full embedded rows, not ids into a catalog — unlike add-ons, there's nothing to dedup. */
   variants: IDishVariant[];
+  /** On the diner menu, while a scheduled offer applies: the percentage off and what the dish costs right now. */
+  offer?: { percentOff: number; price: number } | null;
 }

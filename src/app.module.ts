@@ -16,11 +16,13 @@ import { DeliveryModule } from "./modules/delivery/delivery.module";
 import { DiningSessionsModule } from "./modules/dining-sessions/dining-sessions.module";
 import { DishPhotosModule } from "./modules/dish-photos/dish-photos.module";
 import { DishesModule } from "./modules/dishes/dishes.module";
+import { DishOffersModule } from "./modules/dish-offers/dish-offers.module";
 import { DishVariantsModule } from "./modules/dish-variants/dish-variants.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { BranchesModule } from "./modules/branches/branches.module";
 import { FeedbackModule } from "./modules/feedback/feedback.module";
 import { FloorsModule } from "./modules/floors/floors.module";
+import { ReservationsModule } from "./modules/reservations/reservations.module";
 import { PrintersModule } from "./modules/printers/printers.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { SuppliersModule } from "./modules/suppliers/suppliers.module";
@@ -64,6 +66,7 @@ import { AppController } from "./app.controller";
     MenuCategoriesModule,
     DishesModule,
     DishVariantsModule,
+    DishOffersModule,
     AddOnsModule,
     MenusModule,
     DiningSessionsModule,
@@ -79,6 +82,7 @@ import { AppController } from "./app.controller";
     InventoryModule,
     SuppliersModule,
     FeedbackModule,
+    ReservationsModule,
     ReviewsModule,
     AnalyticsModule,
     UploadsModule,

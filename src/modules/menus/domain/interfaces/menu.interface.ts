@@ -16,4 +16,6 @@ export interface IMenu {
   categories: IMenuCategory[];
   dishes: IDishWithStats[];
   addOns: IAddOn[];
+  /** When the scheduled offers shown here next start or stop, so the client can refetch then; null when none will within a day. */
+  offersChangeAt: Date | null;
 }

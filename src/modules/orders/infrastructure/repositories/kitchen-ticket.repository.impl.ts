@@ -97,6 +97,16 @@ class KitchenTicketRepositoryImpl implements KitchenTicketRepository {
     });
   }
 
+  async clearReady(orderId: string, options?: { tx?: PrismaTransaction }): Promise<void> {
+    const prisma = options?.tx ?? this.prisma;
+    await prisma.kitchenTicket.updateMany({ where: { orderId, readyAt: { not: null } }, data: { readyAt: null } });
+  }
+
+  async markReady(id: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<void> {
+    const prisma = options?.tx ?? this.prisma;
+    await prisma.kitchenTicket.updateMany({ where: { id, readyAt: null }, data: { readyAt: at } });
+  }
+
   async acknowledge(id: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<IKitchenTicket> {
     const prisma = options?.tx ?? this.prisma;
     await prisma.kitchenTicket.updateMany({ where: { id, acknowledgedAt: null }, data: { acknowledgedAt: at } });

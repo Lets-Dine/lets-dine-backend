@@ -33,6 +33,9 @@ export abstract class KitchenTicketRepository {
   /** Hides one ticket from the front-of-house warning. Idempotent. */
   abstract dismissWarning(id: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<void>;
   /** Idempotent — the first tap wins, a second one changes nothing. */
+  /** A started line went back to PENDING: no station has finished it any more. */
+  abstract clearReady(orderId: string, options?: { tx?: PrismaTransaction }): Promise<void>;
+  abstract markReady(id: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<void>;
   abstract acknowledge(id: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<IKitchenTicket>;
   /** Takes the branch's next ticket number atomically, then writes the ticket and its lines. */
   abstract create(data: IKitchenTicketCreate, options?: { tx?: PrismaTransaction }): Promise<IKitchenTicket>;

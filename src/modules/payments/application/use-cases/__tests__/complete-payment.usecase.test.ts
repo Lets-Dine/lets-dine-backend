@@ -1,3 +1,4 @@
+import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
 import { Test, TestingModule } from "@nestjs/testing";
 import { AuditAction, StaffRole } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -36,7 +37,7 @@ const floorOrder = {
   paidAt: null,
   completedAt: null,
   status: "UNPAID",
-  items: [{ status: "SERVED" }],
+  items: [{ status: "SERVED", addOns: [] }],
 };
 
 describe("CompletePaymentUsecase", () => {
@@ -82,6 +83,10 @@ describe("CompletePaymentUsecase", () => {
         { provide: LoyaltyService, useValue: { earnForPayment: jest.fn(), planRedemption: jest.fn(), recordRedemption: jest.fn() } },
         { provide: CustomerRepository, useValue: { findById: jest.fn() } },
         { provide: PaymentApprovalService, useValue: { verify: jest.fn() } },
+        {
+          provide: DishOffersService,
+          useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
+        },
       ],
     }).compile();
 
@@ -242,7 +247,10 @@ describe("CompletePaymentUsecase", () => {
 
     it("should charge a table payment to the customer its session's orders were placed under", async () => {
       // Arrange
-      orderRepository.findBySessionId.mockResolvedValue([{ customerId: null }, { customerId: "customer-1" }] as any);
+      orderRepository.findBySessionId.mockResolvedValue([
+        { customerId: null, items: [] },
+        { customerId: "customer-1", items: [] },
+      ] as any);
       paymentRepository.create.mockResolvedValue({ id: "payment-1" } as any);
 
       // Act
@@ -256,7 +264,7 @@ describe("CompletePaymentUsecase", () => {
       const customerUuid = "7f2c1a52-5c2c-4a0b-9d0e-0d6f6a7b8c9d";
 
       it("should charge the picked customer instead of the one the orders were placed under, and say so in the audit log", async () => {
-        orderRepository.findBySessionId.mockResolvedValue([{ customerId: "customer-1" }] as any);
+        orderRepository.findBySessionId.mockResolvedValue([{ customerId: "customer-1", items: [] }] as any);
         customerRepository.findById.mockResolvedValue({ id: customerUuid, name: "Anita" } as any);
         paymentRepository.create.mockResolvedValue({ id: "payment-1", total: 1, currency: "NPR", method } as any);
 
@@ -268,7 +276,7 @@ describe("CompletePaymentUsecase", () => {
       });
 
       it("should spend points for the picked customer, not the one on the orders", async () => {
-        orderRepository.findBySessionId.mockResolvedValue([{ customerId: "customer-1" }] as any);
+        orderRepository.findBySessionId.mockResolvedValue([{ customerId: "customer-1", items: [] }] as any);
         customerRepository.findById.mockResolvedValue({ id: customerUuid, name: "Anita" } as any);
         loyaltyService.planRedemption.mockResolvedValue(100);
         paymentRepository.create.mockResolvedValue({ id: "payment-1", total: 1, currency: "NPR", method } as any);
@@ -283,7 +291,7 @@ describe("CompletePaymentUsecase", () => {
       });
 
       it("should take the bill off its customer when null is sent", async () => {
-        orderRepository.findBySessionId.mockResolvedValue([{ customerId: "customer-1" }] as any);
+        orderRepository.findBySessionId.mockResolvedValue([{ customerId: "customer-1", items: [] }] as any);
         paymentRepository.create.mockResolvedValue({ id: "payment-1", total: 1, currency: "NPR", method } as any);
 
         await usecase.execute({ sessionId: "session-1", items: requestItems, method, customerId: null }, authUser);
@@ -393,7 +401,7 @@ describe("CompletePaymentUsecase", () => {
           {
             customerId: CUSTOMER_ID,
             status: "PENDING",
-            items: [{ dishId: "dish-1", variantId: null, addOns: [], quantity: 2, status: "PENDING" }],
+            items: [{ dishId: "dish-1", variantId: null, addOns: [], quantity: 2, unitPrice: 200, status: "PENDING" }],
           },
         ] as any);
         loyaltyService.planRedemption.mockResolvedValue(100);
@@ -517,7 +525,13 @@ describe("CompletePaymentUsecase", () => {
 
       it("should not complete the order yet when paying ahead of the kitchen", async () => {
         // Arrange — only one of two items has been served so far.
-        const halfServed = { ...floorOrder, items: [{ status: "SERVED" }, { status: "PREPARING" }] };
+        const halfServed = {
+          ...floorOrder,
+          items: [
+            { status: "SERVED", addOns: [] },
+            { status: "PREPARING", addOns: [] },
+          ],
+        };
         orderRepository.findById.mockResolvedValue(halfServed as any);
         orderRepository.update.mockResolvedValue({ ...halfServed, paidAt: new Date() } as any);
 
@@ -531,7 +545,7 @@ describe("CompletePaymentUsecase", () => {
 
       it("should hand a paid pickup's unfinished lines over and complete it", async () => {
         // Arrange — a pickup paid while its one line is still pending in the kitchen.
-        const pickup = { ...floorOrder, orderType: "PICKUP", items: [{ id: "item-1", status: "PENDING" }] };
+        const pickup = { ...floorOrder, orderType: "PICKUP", items: [{ id: "item-1", status: "PENDING", addOns: [] }] };
         orderRepository.findById.mockResolvedValue(pickup as any);
         orderRepository.updateItemStatus.mockResolvedValue({ ...pickup, items: [{ id: "item-1", status: "SERVED" }] } as any);
         orderRepository.update.mockImplementation(async (_id, patch) => ({ ...pickup, ...patch }) as any);

@@ -12,6 +12,9 @@ model OrderItem {
   variantNameSnapshot  String?         @map("variant_name_snapshot")
   variantPriceSnapshot Int?            @map("variant_price_snapshot")
   unitPrice            Int             @map("unit_price")
+  /// Set for a combo line: what it bundled when ordered, `[{ dishId, name, quantity, station }]` per one combo.
+  /// A snapshot, so editing the combo later never rewrites an old order.
+  comboSnapshot        Json?           @map("combo_snapshot")
   quantity             Int             @map("quantity")
   notes                String          @default("") @map("notes")
   /// §20 — the kitchen fires and plates dishes independently; this is the unit

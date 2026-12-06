@@ -1,5 +1,7 @@
 import { OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 
+import { ComboSnapshotPart } from "../../../dishes/domain/utils/combo.util";
+
 export interface IOrderItemAddOn {
   addOnId: string;
   /** Snapshots — editing or archiving the add-on later must not rewrite a placed order. */
@@ -25,6 +27,8 @@ export interface IOrderItem {
   variantId: string | null;
   variantNameSnapshot: string | null;
   variantPriceSnapshot: number | null;
+  /** A combo line's parts per one combo, as ordered — null for a plain dish. */
+  comboSnapshot?: ComboSnapshotPart[] | null;
 }
 
 export interface IOrder {

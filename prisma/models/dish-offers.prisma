@@ -1,0 +1,29 @@
+/// A scheduled percentage off one dish, or every dish in one category, at one branch. The discount is
+/// baked into `OrderItem.unitPrice` when a line is priced, so totals, VAT and the sales register
+/// need no special case. Times are the restaurant's local clock; an overnight window is two offers.
+/// Exactly one of `dishId` / `categoryId` is set. No foreign keys: a stale row just never matches.
+model DishOffer {
+  id           String    @id @default(uuid()) @map("id") @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  branchId     String    @map("branch_id") @db.Uuid
+  name         String    @map("name")
+  dishId       String?   @map("dish_id") @db.Uuid
+  categoryId   String?   @map("category_id") @db.Uuid
+  /// 1–99.
+  percentOff   Int       @map("percent_off")
+  /// 0 = Sunday … 6 = Saturday; empty = every day.
+  days         Int[]     @default([]) @map("days")
+  /// Minutes after local midnight, start inclusive, end exclusive. 0–1440 = all day.
+  startMinute  Int       @default(0) @map("start_minute")
+  endMinute    Int       @default(1440) @map("end_minute")
+  /// Local calendar dates, both inclusive; null = open-ended.
+  startsOn     DateTime? @map("starts_on") @db.Date
+  endsOn       DateTime? @map("ends_on") @db.Date
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([branchId, isActive])
+  @@map("dish_offers")
+  @@schema("public")
+}

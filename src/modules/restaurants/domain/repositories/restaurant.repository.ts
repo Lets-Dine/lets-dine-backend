@@ -2,6 +2,7 @@ import { DeliveryChannel } from "@prisma/client";
 import { IPaginationOptions, PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaTransaction } from "../../../../common/prisma";
 import { IRestaurant } from "../interfaces/restaurant.interface";
+import { WeeklyHours } from "../utils/opening-hours.util";
 
 export interface IRestaurantCreate {
   name: string;
@@ -27,6 +28,13 @@ export interface IRestaurantCreate {
   latitude?: number | null;
   longitude?: number | null;
   googleUrl?: string | null;
+  phone?: string | null;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
+  tiktokUrl?: string | null;
+  websiteUrl?: string | null;
+  openingHours?: WeeklyHours | null;
+  reservationsEnabled?: boolean;
   claimedAt?: Date | null;
   referredByRestaurantId?: string;
 }

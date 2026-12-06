@@ -12,7 +12,10 @@ import {
   IDishReviewsFetchQuery,
 } from "../../domain/repositories/dish-review.repository";
 
-const REVIEW_INCLUDE = { tags: { include: { tag: { select: { label: true } } } } } satisfies Prisma.DishReviewInclude;
+const REVIEW_INCLUDE = {
+  tags: { include: { tag: { select: { label: true } } } },
+  dish: { select: { name: true } },
+} satisfies Prisma.DishReviewInclude;
 
 type ReviewRow = Prisma.DishReviewGetPayload<{ include: typeof REVIEW_INCLUDE }>;
 
@@ -58,7 +61,6 @@ class DishReviewRepositoryImpl implements DishReviewRepository {
   async fetchAll(query: IDishReviewsFetchQuery, options?: IDishReviewsFetchOptions): Promise<PaginatedResponse<IDishReview>> {
     const prisma = options?.tx ?? this.prisma;
     const { orderBy, ...paginationQuery } = buildPaginationQuery<"createdAt" | "overall">(options ?? {});
-    console.log("orderBy", orderBy);
 
     const where: Prisma.DishReviewWhereInput = {
       ...(query.restaurantId && { restaurantId: query.restaurantId }),
@@ -91,8 +93,8 @@ class DishReviewRepositoryImpl implements DishReviewRepository {
   }
 
   private toReview(review: ReviewRow): IDishReview {
-    const { tags, ...rest } = review;
-    return { ...rest, tags: tags.map(link => link.tag.label), verified: true };
+    const { tags, dish, ...rest } = review;
+    return { ...rest, tags: tags.map(link => link.tag.label), dishName: dish.name, verified: true };
   }
 }
 

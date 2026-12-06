@@ -6,7 +6,10 @@ const auth = { restaurantId: "restaurant-1" } as any;
 describe("CreateCustomerUsecase", () => {
   it("saves a new customer under the caller's restaurant", async () => {
     const saved = { id: "c1", name: "Anita", phone: "9800000000" };
-    const repo = { findByPhone: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockResolvedValue(saved) } as unknown as jest.Mocked<CustomerRepository>;
+    const repo = {
+      findByPhone: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn().mockResolvedValue(saved),
+    } as unknown as jest.Mocked<CustomerRepository>;
 
     const result = await new CreateCustomerUsecase(repo).execute({ name: "Anita", phone: "9800000000" }, auth);
 

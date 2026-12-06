@@ -23,6 +23,13 @@ const TRACKED_FIELDS: (keyof IRestaurant)[] = [
   "latitude",
   "longitude",
   "isActive",
+  "phone",
+  "instagramUrl",
+  "facebookUrl",
+  "tiktokUrl",
+  "websiteUrl",
+  "openingHours",
+  "reservationsEnabled",
 ];
 
 /**
@@ -30,12 +37,13 @@ const TRACKED_FIELDS: (keyof IRestaurant)[] = [
  * before → after line here rather than logging "settings updated" and nothing.
  */
 export function describeSettingsChange(before: IRestaurant, after: IRestaurant): string {
-  return TRACKED_FIELDS.filter(field => before[field] !== after[field])
+  // JSON compare so an object-valued field (openingHours) is not "changed" just because it is a new reference.
+  return TRACKED_FIELDS.filter(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
     .map(field => `${field}: ${format(before[field])} → ${format(after[field])}`)
     .join(", ");
 }
 
 function format(value: IRestaurant[keyof IRestaurant]): string {
   if (value === null || value === undefined || value === "") return "—";
-  return String(value);
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 }

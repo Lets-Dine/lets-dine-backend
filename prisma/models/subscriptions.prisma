@@ -39,10 +39,10 @@ model Subscription {
   createdBy          String?            @map("created_by") @db.Uuid
   updatedBy          String?            @map("updated_by") @db.Uuid
 
-  restaurant  Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  plan        Plan       @relation("SubscriptionPlan", fields: [planId], references: [id], onDelete: Restrict)
+  restaurant  Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  plan        Plan                 @relation("SubscriptionPlan", fields: [planId], references: [id], onDelete: Restrict)
   /// The downgrade queued for the end of the period — a plan being retired clears it rather than blocking.
-  pendingPlan Plan?      @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
+  pendingPlan Plan?                @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
   invoices    Invoice[]
   changes     SubscriptionChange[]
 

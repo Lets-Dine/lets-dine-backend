@@ -10,5 +10,6 @@ export const INVENTORY_ERROR_MESSAGES = {
   LOT_NOT_FOUND: { key: "INVENTORY_LOT_NOT_FOUND", message: "That delivery can't be returned" },
   RETURN_EXCEEDS_LOT: { key: "INVENTORY_RETURN_EXCEEDS_LOT", message: "There isn't that much left from that delivery to return" },
   REFUND_TOO_HIGH: { key: "INVENTORY_REFUND_TOO_HIGH", message: "The refund can't be more than was paid for what you return" },
+  COMBO_NO_RECIPE: { key: "INVENTORY_COMBO_NO_RECIPE", message: "A combo has no recipe — stock comes off the dishes inside it" },
   DISH_NOT_FOUND: { key: "INVENTORY_DISH_NOT_FOUND", message: "This dish no longer exists" },
 };

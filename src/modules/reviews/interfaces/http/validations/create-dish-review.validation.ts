@@ -11,7 +11,7 @@ export const createDishReviewSchema = z.object({
   portion: star,
   value: star,
   wouldOrderAgain: z.boolean(),
-  comment: z.string().max(1000).optional(),
+  comment: z.string().trim().max(1000).optional(),
   tags: z.array(z.string().min(1).max(40)).max(6).optional(),
 });
 

@@ -47,7 +47,8 @@ export class CreateStaffMemberUsecase {
 
     const member = await this.userRepository.$transaction(async tx => {
       const user =
-        existingUser ?? (await this.userRepository.create(
+        existingUser ??
+        (await this.userRepository.create(
           { email: dto.email, name: dto.name, pinHash, phone: dto.phone, avatarUrl: dto.avatarUrl },
           { tx, actorId: authEntity.sub }
         ));

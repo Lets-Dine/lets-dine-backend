@@ -68,11 +68,10 @@ describe("FetchAnalyticsReportUsecase", () => {
       const window = { from: new Date("2026-01-05T00:00:00.000Z"), to: new Date("2026-01-08T00:00:00.000Z") };
       expect(report.range).toEqual(window);
       expect(analyticsRepository.fetchCategoryRevenue).toHaveBeenCalledWith({ restaurantId: authUser.restaurantId }, window);
-      expect(analyticsRepository.fetchOrderWindowTotals).toHaveBeenCalledWith(
-        { restaurantId: authUser.restaurantId },
-        window,
-        { from: new Date("2026-01-02T00:00:00.000Z"), to: window.from }
-      );
+      expect(analyticsRepository.fetchOrderWindowTotals).toHaveBeenCalledWith({ restaurantId: authUser.restaurantId }, window, {
+        from: new Date("2026-01-02T00:00:00.000Z"),
+        to: window.from,
+      });
     });
 
     it("returns thirty daily slots ending today, with gaps at zero", async () => {

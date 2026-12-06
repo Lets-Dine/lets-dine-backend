@@ -161,24 +161,24 @@ model PaymentTender {
 
 /// Money handed back against a sale. Its cash-book outflow is the `Expense` row carrying this id.
 model PaymentRefund {
-  id             String        @id @default(uuid()) @map("id") @db.Uuid
-  restaurantId   String        @map("restaurant_id") @db.Uuid
-  branchId       String        @map("branch_id") @db.Uuid
-  paymentId      String        @map("payment_id") @db.Uuid
+  id               String        @id @default(uuid()) @map("id") @db.Uuid
+  restaurantId     String        @map("restaurant_id") @db.Uuid
+  branchId         String        @map("branch_id") @db.Uuid
+  paymentId        String        @map("payment_id") @db.Uuid
   /// The collection being reversed, when the refund is tied to one.
-  tenderId       String?       @map("tender_id") @db.Uuid
-  amount         Int           @map("amount")
-  method         PaymentMethod @map("method")
-  reason         String        @default("") @map("reason")
-  idempotencyKey String?       @map("idempotency_key")
-  createdAt      DateTime      @default(now()) @map("created_at")
-  createdBy      String?       @map("created_by") @db.Uuid
-  createdByName  String?       @map("created_by_name")
+  tenderId         String?       @map("tender_id") @db.Uuid
+  amount           Int           @map("amount")
+  method           PaymentMethod @map("method")
+  reason           String        @default("") @map("reason")
+  idempotencyKey   String?       @map("idempotency_key")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  createdBy        String?       @map("created_by") @db.Uuid
+  createdByName    String?       @map("created_by_name")
   /// Every refund is an IRD credit note against the original invoice, numbered in its own series. Null on refunds from before this.
-  fiscalYear       String?     @map("fiscal_year")
-  creditNoteNumber Int?        @map("credit_note_number")
+  fiscalYear       String?       @map("fiscal_year")
+  creditNoteNumber Int?          @map("credit_note_number")
   /// The VAT inside `amount`, so the sales-return register balances against the original invoice's VAT.
-  taxReversed      Int         @default(0) @map("tax_reversed")
+  taxReversed      Int           @default(0) @map("tax_reversed")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)

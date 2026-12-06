@@ -20,6 +20,10 @@ export interface CurrentItem extends LineSnapshot {
   quantity: number;
   status: OrderItemStatus;
   station: KitchenStation;
+  /** One slice of a combo line that spans stations: tracked per (line, station) instead of per line. */
+  perStation?: boolean;
+  /** That station already finished its slice: treated as cooked even while the line as a whole is not. */
+  stationDone?: boolean;
 }
 
 export interface TicketLineDraft extends LineSnapshot {
@@ -38,20 +42,30 @@ export interface TicketLineDraft extends LineSnapshot {
  * that first received it.
  */
 export function diffTicketLines(items: CurrentItem[], sent: SentLine[]): TicketLineDraft[] {
-  const sentByItem = new Map<string, { qty: number; first: SentLine }>();
+  // Keyed per (line, station). A plain line is looked up across stations, so a dish moved to the other pass stays where it started.
+  const sentByKey = new Map<string, { qty: number; first: SentLine }>();
   for (const line of sent) {
-    const entry = sentByItem.get(line.orderItemId) ?? { qty: 0, first: line };
+    const key = `${line.orderItemId}|${line.station}`;
+    const entry = sentByKey.get(key) ?? { qty: 0, first: line };
     entry.qty += line.qtyDelta;
-    sentByItem.set(line.orderItemId, entry);
+    sentByKey.set(key, entry);
   }
+  const keysOf = (item: CurrentItem) =>
+    item.perStation ? [`${item.id}|${item.station}`] : [...sentByKey.keys()].filter(key => key.startsWith(`${item.id}|`));
 
   const drafts: TicketLineDraft[] = [];
   for (const item of items) {
-    const prior = sentByItem.get(item.id);
+    const keys = keysOf(item).filter(key => sentByKey.has(key));
+    const prior = keys.length
+      ? {
+          qty: keys.reduce((sum, key) => sum + (sentByKey.get(key)?.qty ?? 0), 0),
+          first: (sentByKey.get(keys[0]) as { first: SentLine }).first,
+        }
+      : undefined;
     const have = prior?.qty ?? 0;
-    sentByItem.delete(item.id);
-    const cooked = item.status === OrderItemStatus.READY || item.status === OrderItemStatus.SERVED;
-    const want = item.status === OrderItemStatus.CANCELLED ? 0 : cooked ? have : item.quantity;
+    for (const key of keys) sentByKey.delete(key);
+    const cooked = item.status === OrderItemStatus.READY || item.status === OrderItemStatus.SERVED || !!item.stationDone;
+    const want = item.stationDone ? have : item.status === OrderItemStatus.CANCELLED ? 0 : cooked ? have : item.quantity;
     if (want === have) continue;
     drafts.push({
       orderItemId: item.id,
@@ -65,10 +79,10 @@ export function diffTicketLines(items: CurrentItem[], sent: SentLine[]): TicketL
     });
   }
 
-  for (const [orderItemId, { qty, first }] of sentByItem) {
+  for (const { qty, first } of sentByKey.values()) {
     if (qty <= 0) continue;
     drafts.push({
-      orderItemId,
+      orderItemId: first.orderItemId,
       station: first.station,
       qtyDelta: -qty,
       dishNameSnapshot: first.dishNameSnapshot,

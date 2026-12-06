@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction } from "@prisma/client";
+import { AuditAction, DishKind } from "@prisma/client";
 import { ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
@@ -21,7 +21,7 @@ export class CreateDishUsecase {
     private readonly auditLogService: AuditLogService
   ) {}
 
-  async execute(dto: CreateDishInput, authEntity: AuthEntity): Promise<IDish> {
+  async execute(dto: CreateDishInput, authEntity: AuthEntity, kind?: DishKind): Promise<IDish> {
     const category = dto.categoryId ? await this.menuCategoryRepository.findById(dto.categoryId) : await this.uncategorized(authEntity);
     if (!category || !isInActiveBranch(authEntity, category)) {
       throw new NotFoundException(DISH_ERROR_MESSAGES.CATEGORY_NOT_FOUND);
@@ -32,7 +32,7 @@ export class CreateDishUsecase {
     if (clash) throw new ConflictException(DISH_ERROR_MESSAGES.SLUG_ALREADY_EXISTS);
 
     const dish = await this.dishRepository.create(
-      { ...dto, categoryId: category.id, slug, restaurantId: authEntity.restaurantId, branchId: authEntity.branchId },
+      { ...dto, kind, categoryId: category.id, slug, restaurantId: authEntity.restaurantId, branchId: authEntity.branchId },
       { actorId: authEntity.sub }
     );
 
@@ -52,7 +52,12 @@ export class CreateDishUsecase {
     );
     // ponytail: two first-ever dishes saved at the exact same moment can race on the unique name; retry fixes it.
     return this.menuCategoryRepository.create(
-      { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId, name: UNCATEGORIZED, sortOrder: (rows[0]?.sortOrder ?? -1) + 1 },
+      {
+        restaurantId: authEntity.restaurantId,
+        branchId: authEntity.branchId,
+        name: UNCATEGORIZED,
+        sortOrder: (rows[0]?.sortOrder ?? -1) + 1,
+      },
       { actorId: authEntity.sub }
     );
   }

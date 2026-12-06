@@ -12,7 +12,17 @@ export class ListPaymentsUsecase {
     const { tableId, from, to, paymentStatus, method, customerId, sessionId, ...pagination } = query;
 
     return this.paymentRepository.fetchAll(
-      { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId, tableId, from, to, paymentStatus, method, customerId, sessionId },
+      {
+        restaurantId: authEntity.restaurantId,
+        branchId: authEntity.branchId,
+        tableId,
+        from,
+        to,
+        paymentStatus,
+        method,
+        customerId,
+        sessionId,
+      },
       pagination
     );
   }

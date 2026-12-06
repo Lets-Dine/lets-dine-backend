@@ -1,6 +1,7 @@
 import { OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 import { IPaginationOptions, PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaTransaction } from "../../../../common/prisma";
+import { ComboSnapshotPart } from "../../../dishes/domain/utils/combo.util";
 import { IOrderItemAddOn, IOrderWithItems } from "../interfaces/order.interface";
 
 export interface IOrderItemCreate {
@@ -14,6 +15,8 @@ export interface IOrderItemCreate {
   variantId?: string | null;
   variantNameSnapshot?: string | null;
   variantPriceSnapshot?: number | null;
+  /** Set for a combo line: its parts per one combo, frozen at order time. */
+  comboSnapshot?: ComboSnapshotPart[];
 }
 
 export interface IOrderCreate {

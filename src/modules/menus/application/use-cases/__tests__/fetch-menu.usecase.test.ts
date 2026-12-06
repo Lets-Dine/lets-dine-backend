@@ -2,6 +2,7 @@ import { PublicBranchService } from "../../../../branches/application/public-bra
 import { Test, TestingModule } from "@nestjs/testing";
 import { NotFoundException } from "../../../../../common/exceptions";
 import { AddOnRepository } from "../../../../add-ons/domain/repositories/add-on.repository";
+import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
 import { DishVariantRepository } from "../../../../dish-variants/domain/repositories/dish-variant.repository";
 import { DishRepository } from "../../../../dishes/domain/repositories/dish.repository";
 import { MenuCategoryRepository } from "../../../../menu-categories/domain/repositories/menu-category.repository";
@@ -31,6 +32,13 @@ describe("FetchMenuUsecase", () => {
         { provide: DishRepository, useValue: { findAllWithStats: jest.fn() } },
         { provide: AddOnRepository, useValue: { fetchAll: jest.fn(), findLinkedIdsByDishIds: jest.fn() } },
         { provide: DishVariantRepository, useValue: { findManyByDishIds: jest.fn() } },
+        {
+          provide: DishOffersService,
+          useValue: {
+            live: jest.fn().mockResolvedValue({ rules: [], changeAt: null }),
+            pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null, percentOff: null })),
+          },
+        },
       ],
     }).compile();
 
@@ -100,8 +108,9 @@ describe("FetchMenuUsecase", () => {
       // Assert
       expect(result.restaurant).toMatchObject({ id: "restaurant-1", avgRating: 4.6, ratingCount: 210 });
       expect(result.categories).toHaveLength(1);
-      expect(result.dishes).toEqual([{ id: "dish-1", stats: {}, badges: [], addOnIds: ["addon-1"], variants: [] }]);
+      expect(result.dishes).toEqual([{ id: "dish-1", stats: {}, badges: [], addOnIds: ["addon-1"], variants: [], offer: null }]);
       expect(result.addOns).toEqual([{ id: "addon-1" }]);
+      expect(result.offersChangeAt).toBeNull();
       expect(dishRepository.findAllWithStats).toHaveBeenCalledWith({
         restaurantId: "restaurant-1",
         branchId: "branch-1",

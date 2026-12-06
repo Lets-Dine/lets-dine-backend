@@ -1,3 +1,4 @@
+import { DishOffersModule } from "../dish-offers/dish-offers.module";
 import { Module } from "@nestjs/common";
 import { AddOnsModule } from "../add-ons/add-ons.module";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
@@ -37,6 +38,7 @@ import { PublicPaymentController } from "./interfaces/http/public-payment.contro
     DiningSessionsModule,
     DishesModule,
     DishVariantsModule,
+    DishOffersModule,
     LoyaltyModule,
     OrdersModule,
     RestaurantsModule,

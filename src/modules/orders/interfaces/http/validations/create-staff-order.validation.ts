@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createOrderSchema } from "./create-order.validation";
+import { createOrderBase } from "./create-order.validation";
 
 /**
  * Staff placing an order at the till — the diner's own cart body, plus where it goes. Staff
@@ -7,7 +7,7 @@ import { createOrderSchema } from "./create-order.validation";
  * (an open table visit is reused, anything else gets a fresh one). `QUICK` is a sale at the till with no
  * table, floor or delivery behind it. `PICKUP` is collected at the counter by the named customer.
  */
-export const createStaffOrderSchema = createOrderSchema
+export const createStaffOrderSchema = createOrderBase
   .extend({
     type: z.enum(["TABLE", "FLOOR", "DELIVERY", "PICKUP", "QUICK"]),
     tableId: z.string().uuid().optional(),

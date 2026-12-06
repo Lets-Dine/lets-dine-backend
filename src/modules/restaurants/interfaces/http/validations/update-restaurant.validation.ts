@@ -1,5 +1,21 @@
 import { z } from "zod";
+import { weeklyHoursSchema } from "../../../domain/utils/opening-hours.util";
 import { phoneSchema } from "./register-restaurant.validation";
+
+/** Empty clears to null; otherwise an http(s) link of at most 500 characters. */
+const optionalHttpUrl = z
+  .string()
+  .trim()
+  .nullish()
+  .transform(v => (v === undefined ? undefined : v || null))
+  .pipe(
+    z
+      .string()
+      .max(500)
+      .url()
+      .regex(/^https?:\/\//, "Use an http or https link")
+      .nullish()
+  );
 
 export const updateRestaurantSchema = z
   .object({
@@ -30,6 +46,21 @@ export const updateRestaurantSchema = z
       .transform(v => (v === undefined ? undefined : v || null))
       .pipe(phoneSchema.nullish())
       .transform(v => (v ? v.replace(/\D/g, "") : v)),
+    /** Display number for diners, same rule as the sign-up phone; unlike `whatsappNumber` it keeps its "+" and is not reduced to digits. Empty clears it. */
+    phone: z
+      .string()
+      .trim()
+      .nullish()
+      .transform(v => (v === undefined ? undefined : v || null))
+      .pipe(phoneSchema.nullish()),
+    instagramUrl: optionalHttpUrl,
+    facebookUrl: optionalHttpUrl,
+    tiktokUrl: optionalHttpUrl,
+    websiteUrl: optionalHttpUrl,
+    /** Weekly hours; null clears them back to "not set". */
+    openingHours: weeklyHoursSchema.nullish(),
+    /** Whether diners can request a table through the public page. */
+    reservationsEnabled: z.boolean().optional(),
     /** Whether starting a dish takes its recipe off stock. */
     autoConsumeStock: z.boolean().optional(),
     /** VAT/PAN registration number for receipts; null/empty clears it. */

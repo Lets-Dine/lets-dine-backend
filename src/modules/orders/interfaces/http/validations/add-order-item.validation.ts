@@ -4,6 +4,11 @@ export const addOrderItemSchema = z.object({
   dishId: z.string().uuid(),
   addOnIds: z.array(z.string().uuid()).max(20).optional().default([]),
   variantId: z.string().uuid().optional(),
+  /** For a combo with "pick one" parts: which option the diner chose in each. */
+  comboChoices: z
+    .array(z.object({ slot: z.number().int().min(0).max(11), dishId: z.string().uuid() }))
+    .max(12)
+    .optional(),
   /** The regular this table was seated for; used only when this item opens the visit's first order. */
   customerId: z.string().uuid().optional(),
 });

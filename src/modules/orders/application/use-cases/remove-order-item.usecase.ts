@@ -47,7 +47,8 @@ export class RemoveOrderItemUsecase {
       }
 
       if (order.tableId) await this.orderRepository.lockTable(order.tableId, { tx });
-      if (await this.orderRepository.hasBilledItems({ itemId }, { tx })) throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
+      if (await this.orderRepository.hasBilledItems({ itemId: item.id }, { tx }))
+        throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
 
       const resultingLines = order.items
         .filter(candidate => candidate.id !== itemId || candidate.quantity > 1)
@@ -72,7 +73,11 @@ export class RemoveOrderItemUsecase {
       );
 
       await this.auditLogService.record(
-        { action: AuditAction.order_item_removed, subject: `Order ${order.reference}`, detail: `-1 ${item.dishNameSnapshot}` },
+        {
+          action: AuditAction.order_item_removed,
+          subject: `Order ${order.reference}`,
+          detail: `-1 ${item.dishNameSnapshot}`,
+        },
         authEntity,
         tx
       );

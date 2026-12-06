@@ -80,7 +80,8 @@ export function rankDishes(dishes: IDishSales[], limit: number = REPORT_DISH_LIM
     bestRated: [...rated].sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0) || b.ratingCount - a.ratingCount).slice(0, limit),
     worstRated: rated
       .filter(dish => (dish.avgRating ?? 5) < WORST_RATING_BELOW)
-      .sort((a, b) => (a.avgRating ?? 0) - (b.avgRating ?? 0) || b.ratingCount - a.ratingCount).slice(0, limit),
+      .sort((a, b) => (a.avgRating ?? 0) - (b.avgRating ?? 0) || b.ratingCount - a.ratingCount)
+      .slice(0, limit),
     reorder: live
       .filter(dish => dish.recommendRate !== null && dish.ratingCount >= MIN_RATINGS_TO_RANK)
       .sort((a, b) => (b.recommendRate ?? 0) - (a.recommendRate ?? 0) || b.ratingCount - a.ratingCount)

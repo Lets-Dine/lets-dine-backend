@@ -16,6 +16,7 @@ function buildDish(id: string, stats: Partial<IDishStats>): IDishWithStats {
     categoryId: "category-1",
     name: id,
     slug: id,
+    kind: "SINGLE",
     station: "KITCHEN",
     description: "",
     imageUrl: null,

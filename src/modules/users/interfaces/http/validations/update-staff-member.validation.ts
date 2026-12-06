@@ -14,8 +14,7 @@ export const updateStaffMemberSchema = z
     branchIds: z.array(z.string().uuid()).min(1).max(50).optional(),
   })
   .refine(
-    value =>
-      [value.name, value.phone, value.avatarUrl, value.role, value.isActive, value.branchIds].some(field => field !== undefined),
+    value => [value.name, value.phone, value.avatarUrl, value.role, value.isActive, value.branchIds].some(field => field !== undefined),
     { message: "Provide details, a role, branches or an access change" }
   );
 

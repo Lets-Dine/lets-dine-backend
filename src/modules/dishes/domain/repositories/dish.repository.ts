@@ -1,7 +1,8 @@
-import { DishDietaryType, KitchenStation } from "@prisma/client";
+import { DishDietaryType, DishKind, KitchenStation } from "@prisma/client";
 import { IPaginationOptions, PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaTransaction } from "../../../../common/prisma";
-import { IDish } from "../interfaces/dish.interface";
+import { IComboComponent, IDish } from "../interfaces/dish.interface";
+import { DishOptions } from "../utils/combo.util";
 import { IDishWithStats } from "../interfaces/dish-with-stats.interface";
 
 export interface IDishCreate {
@@ -13,6 +14,7 @@ export interface IDishCreate {
   description?: string;
   imageUrl?: string | null;
   price: number;
+  kind?: DishKind;
   isAvailable?: boolean;
   autoConsumeStock?: boolean | null;
   isFeatured?: boolean;
@@ -37,6 +39,7 @@ export interface IDishesFetchQuery {
   isAvailable?: boolean;
   isArchived?: boolean;
   isFeatured?: boolean;
+  kind?: DishKind;
   ids?: string[];
 }
 
@@ -57,6 +60,18 @@ export abstract class DishRepository {
   abstract findManyByIds(ids: string[], options?: DishFetchOptions): Promise<IDish[]>;
   abstract create(data: IDishCreate, options?: { tx?: PrismaTransaction; actorId?: string }): Promise<IDish>;
   abstract update(id: string, data: IDishUpdate, options?: { tx?: PrismaTransaction; actorId?: string }): Promise<IDish>;
+  /** The parts of each combo, keyed by combo id. A dish that is no combo has no entry. */
+  abstract findComponents(comboIds: string[], options?: DishFetchOptions): Promise<Map<string, IComboComponent[]>>;
+  /** Replaces a combo's parts wholesale. */
+  abstract setComponents(
+    comboId: string,
+    parts: { slot?: number; dishId: string; quantity: number; variantId?: string | null; addOnIds?: string[] }[],
+    options?: { tx?: PrismaTransaction }
+  ): Promise<void>;
+  /** What each dish offers a combo part: its live variants and the add-ons linked to it. */
+  abstract findOptionsByDish(dishIds: string[], options?: DishFetchOptions): Promise<Map<string, DishOptions>>;
+  /** Live (non-archived) combos that bundle this dish. */
+  abstract findCombosUsing(dishId: string, options?: DishFetchOptions): Promise<IDish[]>;
   abstract fetchAll(query: IDishesFetchQuery, options?: IDishesFetchOptions): Promise<PaginatedResponse<IDish>>;
   /**
    * Every dish of a restaurant with its §12 stats and §49 badges in one round

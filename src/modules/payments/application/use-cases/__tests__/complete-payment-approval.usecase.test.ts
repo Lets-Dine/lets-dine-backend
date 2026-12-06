@@ -52,7 +52,8 @@ function build(approval: { verify: jest.Mock } = { verify: jest.fn().mockResolve
     { emit: jest.fn() } as any,
     { earnForPayment: jest.fn(), planRedemption: jest.fn().mockResolvedValue(0), recordRedemption: jest.fn() } as any,
     { findById: jest.fn().mockResolvedValue({ id: "customer", name: "Sita" }) } as any,
-    approval as any
+    approval as any,
+    { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) } as any
   );
   return { usecase, paymentRepository, audit, approval, orderRepository };
 }

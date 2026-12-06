@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { NotFoundException } from "../../../../common/exceptions";
+import { DishKind } from "@prisma/client";
+import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity } from "../../../../common/interfaces";
 import { INVENTORY_ERROR_MESSAGES } from "../../domain/constants";
 import { IRecipeLine } from "../../domain/interfaces/inventory.interface";
@@ -12,9 +13,9 @@ export class SetRecipeUsecase {
 
   /** Replaces the dish's whole recipe — the editor always sends the full list. */
   async execute(dishId: string, dto: SetRecipeInput, authEntity: AuthEntity): Promise<IRecipeLine[]> {
-    if (!(await this.inventoryRepository.findDishInBranch(dishId, authEntity.branchId))) {
-      throw new NotFoundException(INVENTORY_ERROR_MESSAGES.DISH_NOT_FOUND);
-    }
+    const dish = await this.inventoryRepository.findDishInBranch(dishId, authEntity.branchId);
+    if (!dish) throw new NotFoundException(INVENTORY_ERROR_MESSAGES.DISH_NOT_FOUND);
+    if (dish.kind === DishKind.COMBO) throw new BadRequestException(INVENTORY_ERROR_MESSAGES.COMBO_NO_RECIPE);
     const ids = [...new Set(dto.lines.map(line => line.ingredientId))];
     const found = await this.inventoryRepository.findIngredientsByIds(ids, authEntity.branchId);
     // An ingredient from another branch is indistinguishable from a missing one.

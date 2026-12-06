@@ -96,6 +96,9 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
 
     const ranked = [...performance.values()].sort((a, b) => b.revenue - a.revenue).slice(0, options?.dishLimit ?? DEFAULT_DISH_LIMIT);
 
+    const names = await prisma.dish.findMany({ where: { id: { in: ranked.map(row => row.dishId) } }, select: { id: true, name: true } });
+    for (const { id, name } of names) ranked.find(row => row.dishId === id)!.name = name;
+
     const ratings = await prisma.dishReview.groupBy({
       by: ["dishId"],
       where: { ...this.reviewsWhere(scope), dishId: { in: ranked.map(row => row.dishId) }, isHidden: false },
@@ -272,6 +275,10 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
       row.totalAmount += item.unitPrice * item.quantity;
       dishes.set(item.dishId, row);
     }
+
+    // The snapshot is the name at order time; the board should show what the dish is called now.
+    const current = await prisma.dish.findMany({ where: { id: { in: [...dishes.keys()] } }, select: { id: true, name: true } });
+    for (const { id, name } of current) dishes.get(id)!.dishName = name;
 
     return [...dishes.values()].sort((a, b) => b.orderCount - a.orderCount);
   }
@@ -453,7 +460,9 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
     const prisma = options?.tx ?? this.prisma;
     const completed = Prisma.sql`${OrderStatus.COMPLETED}::"OrderStatus"`;
 
-    const rows = await prisma.$queryRaw<{ table_id: string; name: string; orders: number; revenue: bigint; average_minutes: number | null }[]>`
+    const rows = await prisma.$queryRaw<
+      { table_id: string; name: string; orders: number; revenue: bigint; average_minutes: number | null }[]
+    >`
       SELECT
         t.id::text AS table_id,
         t.name,

@@ -1,3 +1,4 @@
+import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
 import { Test, TestingModule } from "@nestjs/testing";
 import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
 import { BadRequestException, NotFoundException } from "../../../../../common/exceptions";
@@ -63,6 +64,10 @@ describe("AddOrderItemUsecase", () => {
         { provide: CustomerRepository, useValue: { findById: jest.fn() } },
         { provide: UpdateOrderStatusUsecase, useValue: { execute: jest.fn() } },
         { provide: AuditLogService, useValue: { record: jest.fn() } },
+        {
+          provide: DishOffersService,
+          useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
+        },
         { provide: KitchenTicketService, useValue: { reconcile: jest.fn().mockResolvedValue([]), announce: jest.fn() } },
       ],
     }).compile();

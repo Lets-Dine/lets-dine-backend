@@ -9,6 +9,7 @@ import { PrintJobRepository } from "../domain/repositories/print-job.repository"
 import { PrinterRepository } from "../../printers/domain/repositories/printer.repository";
 import { routePrintJobs } from "../domain/utils/print-routing.util";
 import { OrderRepository } from "../domain/repositories/order.repository";
+import { comboSlices } from "../domain/utils/combo-ticket.util";
 import { diffTicketLines } from "../domain/utils/ticket-delta.util";
 
 export const KITCHEN_TICKET_CREATED = "kitchen.ticket.created";
@@ -44,11 +45,19 @@ export class KitchenTicketService {
 
     const dishes = await this.dishRepository.findManyByIds([...new Set(order.items.map(item => item.dishId))], { tx });
     const stationOf = new Map(dishes.map(dish => [dish.id, dish.station]));
-    const items = order.items.map(item => ({
-      ...item,
-      station: stationOf.get(item.dishId) ?? KitchenStation.KITCHEN,
-      addOnNames: item.addOns.map(addOn => addOn.nameSnapshot),
-    }));
+    const hasCombo = order.items.some(item => item.comboSnapshot?.length);
+    const sentTickets = hasCombo ? await this.ticketRepository.findByOrder(orderId, { tx }) : [];
+    const items = order.items.flatMap(item =>
+      item.comboSnapshot?.length
+        ? comboSlices(item, sentTickets)
+        : [
+            {
+              ...item,
+              station: stationOf.get(item.dishId) ?? KitchenStation.KITCHEN,
+              addOnNames: item.addOns.map(addOn => addOn.nameSnapshot),
+            },
+          ]
+    );
 
     const drafts = diffTicketLines(items, await this.ticketRepository.findSentLines(orderId, { tx }));
 

@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { DishKind, Prisma } from "@prisma/client";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
 import {
   IPurchase,
@@ -261,7 +261,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   async releaseOrderItemUse(orderItemId: string, tx: PrismaTransaction): Promise<string[]> {
-    const movements = await tx.stockMovement.findMany({ where: { reason: "ORDER", orderItemId }, select: { ingredientId: true, delta: true } });
+    const movements = await tx.stockMovement.findMany({
+      where: { reason: "ORDER", orderItemId },
+      select: { ingredientId: true, delta: true },
+    });
     for (const { ingredientId, delta } of movements) {
       await tx.ingredient.update({ where: { id: ingredientId }, data: { quantity: { decrement: delta } } });
     }
@@ -452,7 +455,12 @@ class InventoryRepositoryImpl implements InventoryRepository {
           unit: m.ingredient.unit,
           quantity: -m.delta,
           source,
-          dishName: source === "order" ? (item?.dishNameSnapshot ?? "Removed dish") : source === "manual" && m.dishId ? (dishNames.get(m.dishId) ?? "Removed dish") : null,
+          dishName:
+            source === "order"
+              ? (item?.dishNameSnapshot ?? "Removed dish")
+              : source === "manual" && m.dishId
+                ? (dishNames.get(m.dishId) ?? "Removed dish")
+                : null,
           portions: source === "order" ? (item?.quantity ?? null) : null,
           note: m.note,
           wasteReason: m.wasteReason,
@@ -595,8 +603,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
     });
   }
 
-  async findDishInBranch(dishId: string, branchId: string): Promise<{ id: string } | null> {
-    return this.prisma.dish.findFirst({ where: { id: dishId, branchId }, select: { id: true } });
+  async findDishInBranch(dishId: string, branchId: string): Promise<{ id: string; kind: DishKind } | null> {
+    return this.prisma.dish.findFirst({ where: { id: dishId, branchId }, select: { id: true, kind: true } });
   }
 
   async findRecipeLines(dishId: string, options?: { tx?: PrismaTransaction }): Promise<IRecipeLine[]> {

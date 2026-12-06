@@ -22,6 +22,8 @@ export class ArchiveDishUsecase {
     }
     if (existing.isArchived) throw new ConflictException(DISH_ERROR_MESSAGES.ALREADY_ARCHIVED);
 
+    if ((await this.dishRepository.findCombosUsing(id)).length) throw new ConflictException(DISH_ERROR_MESSAGES.IN_LIVE_COMBO);
+
     const archived = await this.dishRepository.update(
       id,
       { isArchived: true, isAvailable: false, isFeatured: false },

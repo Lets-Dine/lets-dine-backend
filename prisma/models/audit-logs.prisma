@@ -89,6 +89,7 @@ enum AuditAction {
   courier_saved
   delivery_dispatched
   delivery_settled
+  reservation_status_changed
 
   @@schema("public")
 }

@@ -1,3 +1,4 @@
+import { DishOffersModule } from "../dish-offers/dish-offers.module";
 import { forwardRef, Module } from "@nestjs/common";
 import { AddOnsModule } from "../add-ons/add-ons.module";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
@@ -66,6 +67,7 @@ import { BillingModule } from "../billing/billing.module";
     AuditLogsModule,
     AddOnsModule,
     DishVariantsModule,
+    DishOffersModule,
     CustomersModule,
     InventoryModule,
     PrintersModule,

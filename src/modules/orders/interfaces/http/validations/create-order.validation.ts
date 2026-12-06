@@ -4,7 +4,7 @@ import { z } from "zod";
  * §18/§36 — the cart sends what and how many, never prices or totals. Those are
  * read server-side at checkout.
  */
-export const createOrderSchema = z.object({
+export const createOrderBase = z.object({
   lines: z
     .array(
       z.object({
@@ -13,6 +13,11 @@ export const createOrderSchema = z.object({
         note: z.string().max(280).optional(),
         addOnIds: z.array(z.string().uuid()).max(20).optional().default([]),
         variantId: z.string().uuid().optional(),
+        /** For a combo with "pick one" parts: which option the diner chose in each. */
+        comboChoices: z
+          .array(z.object({ slot: z.number().int().min(0).max(11), dishId: z.string().uuid() }))
+          .max(12)
+          .optional(),
       })
     )
     .min(1)
@@ -53,5 +58,7 @@ export const createOrderSchema = z.object({
    */
   floorVisitorName: z.string().min(1).max(60).optional(),
 });
+
+export const createOrderSchema = createOrderBase;
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

@@ -1,3 +1,4 @@
+import { DishKind } from "@prisma/client";
 import { z } from "zod";
 import { paginationSchema } from "../../../../../common/dto";
 
@@ -13,6 +14,8 @@ export const fetchDishesSchema = z.object({
   isAvailable: optionalBoolean,
   isArchived: optionalBoolean,
   isFeatured: optionalBoolean,
+  /** The menu board passes SINGLE — combos are managed on their own screen. */
+  kind: z.nativeEnum(DishKind).optional(),
 });
 
 export type FetchDishesQuery = z.infer<typeof fetchDishesSchema>;

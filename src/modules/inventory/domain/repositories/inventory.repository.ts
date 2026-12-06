@@ -1,4 +1,4 @@
-import { ExpenseKind, PaymentMethod, StockMovementReason, WasteReason } from "@prisma/client";
+import { DishKind, ExpenseKind, PaymentMethod, StockMovementReason, WasteReason } from "@prisma/client";
 import { PrismaTransaction } from "../../../../common/prisma";
 import {
   IExpiringLot,
@@ -215,7 +215,7 @@ export abstract class InventoryRepository {
   abstract findBranchTimezone(branchId: string): Promise<string>;
   abstract findUnitCosts(branchId: string): Promise<Map<string, IUnitCost>>;
   abstract findDishRecipes(branchId: string): Promise<IDishRecipe[]>;
-  abstract findDishInBranch(dishId: string, branchId: string): Promise<{ id: string } | null>;
+  abstract findDishInBranch(dishId: string, branchId: string): Promise<{ id: string; kind: DishKind } | null>;
   abstract findRecipeLines(dishId: string, options?: { tx?: PrismaTransaction }): Promise<IRecipeLine[]>;
   /** The auto-consume switch at each level above this dish, for `resolveAutoConsume`. */
   abstract findAutoConsumeSettings(

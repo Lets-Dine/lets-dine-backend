@@ -22,7 +22,10 @@ describe("CreateDishUsecase", () => {
       providers: [
         CreateDishUsecase,
         { provide: DishRepository, useValue: { findBySlug: jest.fn(), create: jest.fn() } },
-        { provide: MenuCategoryRepository, useValue: { findById: jest.fn(), findByName: jest.fn(), fetchAll: jest.fn(), create: jest.fn() } },
+        {
+          provide: MenuCategoryRepository,
+          useValue: { findById: jest.fn(), findByName: jest.fn(), fetchAll: jest.fn(), create: jest.fn() },
+        },
         { provide: AuditLogService, useValue: { record: jest.fn() } },
       ],
     }).compile();
@@ -62,7 +65,12 @@ describe("CreateDishUsecase", () => {
 
     describe("without a categoryId", () => {
       const { categoryId: _omitted, ...noCategory } = dto;
-      const uncategorized = { id: "category-u", restaurantId: authUser.restaurantId, branchId: authUser.branchId, name: "Uncategorized" } as any;
+      const uncategorized = {
+        id: "category-u",
+        restaurantId: authUser.restaurantId,
+        branchId: authUser.branchId,
+        name: "Uncategorized",
+      } as any;
 
       beforeEach(() => {
         dishRepository.findBySlug.mockResolvedValue(null);
@@ -75,7 +83,9 @@ describe("CreateDishUsecase", () => {
         await usecase.execute(noCategory, authUser);
 
         expect(menuCategoryRepository.create).not.toHaveBeenCalled();
-        expect(dishRepository.create).toHaveBeenCalledWith(expect.objectContaining({ categoryId: "category-u" }), { actorId: authUser.sub });
+        expect(dishRepository.create).toHaveBeenCalledWith(expect.objectContaining({ categoryId: "category-u" }), {
+          actorId: authUser.sub,
+        });
       });
 
       it("should create Uncategorized after the last section when it does not exist yet", async () => {
@@ -89,7 +99,9 @@ describe("CreateDishUsecase", () => {
           expect.objectContaining({ name: "Uncategorized", sortOrder: 5, branchId: authUser.branchId }),
           { actorId: authUser.sub }
         );
-        expect(dishRepository.create).toHaveBeenCalledWith(expect.objectContaining({ categoryId: "category-u" }), { actorId: authUser.sub });
+        expect(dishRepository.create).toHaveBeenCalledWith(expect.objectContaining({ categoryId: "category-u" }), {
+          actorId: authUser.sub,
+        });
       });
     });
 

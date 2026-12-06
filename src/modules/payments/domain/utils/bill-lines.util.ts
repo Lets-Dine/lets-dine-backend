@@ -30,3 +30,39 @@ export function billDiffersFromOrder(charged: IBillLine[], ordered: IBillLine[])
   for (const [key, quantity] of want) if (got.get(key) !== quantity) return true;
   return false;
 }
+
+/** One ordered line with the price the order snapshotted. */
+export interface IPricedBillLine extends IBillLine {
+  unitPrice: number;
+}
+
+/** What each line was ordered at, per line key, oldest first, with how much of it is still unclaimed. */
+export function orderedPricePool(ordered: IPricedBillLine[]): Map<string, { unitPrice: number; left: number }[]> {
+  const pool = new Map<string, { unitPrice: number; left: number }[]>();
+  for (const line of ordered) {
+    const key = billLineKey(line);
+    pool.set(key, [...(pool.get(key) ?? []), { unitPrice: line.unitPrice, left: line.quantity }]);
+  }
+  return pool;
+}
+
+/**
+ * Claims `quantity` of a line from the pool at the prices it was ordered at, so a bill never re-prices what a table
+ * already ordered (a scheduled offer may have ended since). `rest` is what was not ordered, to be priced from the menu.
+ */
+export function claimOrderedPrices(
+  pool: Map<string, { unitPrice: number; left: number }[]>,
+  line: Pick<IBillLine, "dishId" | "variantId" | "addOnIds">,
+  quantity: number
+): { chunks: { unitPrice: number; quantity: number }[]; rest: number } {
+  const chunks: { unitPrice: number; quantity: number }[] = [];
+  let rest = quantity;
+  for (const slot of pool.get(billLineKey(line)) ?? []) {
+    const take = Math.min(rest, slot.left);
+    if (take <= 0) continue;
+    slot.left -= take;
+    rest -= take;
+    chunks.push({ unitPrice: slot.unitPrice, quantity: take });
+  }
+  return { chunks, rest };
+}

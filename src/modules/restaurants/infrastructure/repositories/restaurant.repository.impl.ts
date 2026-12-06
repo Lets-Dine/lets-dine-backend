@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { Prisma, Restaurant as PrismaRestaurant } from "@prisma/client";
 import { buildPaginationQuery } from "../../../../common/helpers";
 import { PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
@@ -13,6 +13,19 @@ import {
   RestaurantFetchOptions,
   RestaurantRepository,
 } from "../../domain/repositories/restaurant.repository";
+import { WeeklyHours } from "../../domain/utils/opening-hours.util";
+
+/** Opening hours are only ever written through the validated update schema, so reading them back as WeeklyHours is safe. */
+function toRestaurant(row: PrismaRestaurant): IRestaurant {
+  return { ...row, openingHours: row.openingHours as WeeklyHours | null };
+}
+
+/** Prisma needs DbNull, not null, to clear a Json column. */
+function toJsonInput<T extends { openingHours?: WeeklyHours | null }>(
+  data: T
+): T & { openingHours?: WeeklyHours | Prisma.NullTypes.DbNull } {
+  return data.openingHours === null ? { ...data, openingHours: Prisma.DbNull } : (data as T & { openingHours?: WeeklyHours });
+}
 
 @Injectable()
 class RestaurantRepositoryImpl implements RestaurantRepository {
@@ -24,7 +37,8 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
 
   async findById(id: string, options?: RestaurantFetchOptions): Promise<IRestaurant | null> {
     const prisma = options?.tx ?? this.prisma;
-    return prisma.restaurant.findUnique({ where: { id } });
+    const row = await prisma.restaurant.findUnique({ where: { id } });
+    return row ? toRestaurant(row) : null;
   }
 
   async findByIdForBranch(id: string, branchId: string, options?: RestaurantFetchOptions): Promise<IRestaurant | null> {
@@ -37,29 +51,32 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
 
     const { branches, ...restaurant } = found;
     const [branch] = branches;
-    return {
+    return toRestaurant({
       ...restaurant,
       serviceChargeRate: branch?.serviceChargeRate ?? restaurant.serviceChargeRate,
       taxRate: branch?.taxRate ?? restaurant.taxRate,
       deliveryFeeAmount: branch?.deliveryFeeAmount ?? restaurant.deliveryFeeAmount,
-    };
+    });
   }
 
   async findBySlug(slug: string, options?: RestaurantFetchOptions): Promise<IRestaurant | null> {
     const prisma = options?.tx ?? this.prisma;
-    return prisma.restaurant.findUnique({ where: { slug } });
+    const row = await prisma.restaurant.findUnique({ where: { slug } });
+    return row ? toRestaurant(row) : null;
   }
 
   async create(data: IRestaurantCreate, options?: { tx?: PrismaTransaction; actorId?: string }): Promise<IRestaurant> {
     const prisma = options?.tx ?? this.prisma;
-    return prisma.restaurant.create({
-      data: { ...data, createdBy: options?.actorId, updatedBy: options?.actorId },
+    const row = await prisma.restaurant.create({
+      data: { ...toJsonInput(data), createdBy: options?.actorId, updatedBy: options?.actorId },
     });
+    return toRestaurant(row);
   }
 
   async update(id: string, data: IRestaurantUpdate, options?: { tx?: PrismaTransaction; actorId?: string }): Promise<IRestaurant> {
     const prisma = options?.tx ?? this.prisma;
-    return prisma.restaurant.update({ where: { id }, data: { ...data, updatedBy: options?.actorId } });
+    const row = await prisma.restaurant.update({ where: { id }, data: { ...toJsonInput(data), updatedBy: options?.actorId } });
+    return toRestaurant(row);
   }
 
   async createClaimRequest(data: { restaurantId: string; name: string; phone: string }): Promise<void> {
@@ -94,7 +111,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
       options?.returnCount === false ? Promise.resolve(-1) : prisma.restaurant.count({ where }),
     ]);
 
-    return { rows, count: count ?? 0 };
+    return { rows: rows.map(toRestaurant), count: count ?? 0 };
   }
 }
 

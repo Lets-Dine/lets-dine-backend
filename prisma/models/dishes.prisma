@@ -7,6 +7,14 @@ enum DishDietaryType {
   @@schema("public")
 }
 
+/// SINGLE is a plain dish; COMBO is a bundle of other dishes (`ComboItem`) sold as one line at its own price.
+enum DishKind {
+  SINGLE
+  COMBO
+
+  @@schema("public")
+}
+
 /// §14. A dish on the menu. Price is an integer count of minor units (paisa) —
 /// never a float, never a decimal string (§34 in integer form).
 model Dish {
@@ -20,6 +28,8 @@ model Dish {
   description      String          @default("") @map("description")
   imageUrl         String?         @map("image_url")
   price            Int             @map("price")
+  /// COMBO dishes sell as one order line but fan out to their components for tickets, stock and cost.
+  kind             DishKind        @default(SINGLE) @map("kind")
   isAvailable      Boolean         @default(true) @map("is_available")
   /// Which pass cooks this dish — decides whether it lands on the kitchen or the bar ticket.
   station          KitchenStation  @default(KITCHEN) @map("station")
@@ -46,10 +56,38 @@ model Dish {
   addOnLinks  DishAddOn[]
   variants    DishVariant[]
   recipeLines RecipeLine[]
+  /// Set on a COMBO: what it bundles.
+  comboItems  ComboItem[] @relation("ComboParent")
+  /// Set on a component: the combos it sits in.
+  inCombos    ComboItem[] @relation("ComboComponent")
 
   @@unique([branchId, slug])
   @@index([restaurantId, categoryId])
   @@index([branchId, categoryId])
   @@map("dishes")
+  @@schema("public")
+}
+
+/// One component of a combo. A component is always a SINGLE dish of the same branch — no nesting.
+model ComboItem {
+  id              String   @id @default(uuid()) @map("id") @db.Uuid
+  comboId         String   @map("combo_id") @db.Uuid
+  componentDishId String   @map("component_dish_id") @db.Uuid
+  quantity        Int      @default(1) @map("quantity")
+  /// Parts sharing a slot are alternatives — the diner picks one when ordering ("Coke or Fanta"). A slot of one is a fixed part.
+  slot            Int      @default(0) @map("slot")
+  /// The part's chosen variant — required exactly when the dish has live variants. No foreign key: a variant that is archived
+  /// later just makes the combo unavailable until it is edited.
+  variantId       String?  @map("variant_id") @db.Uuid
+  /// The part's chosen add-ons, from the ones linked to that dish.
+  addOnIds        String[] @default([]) @map("add_on_ids") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  combo     Dish @relation("ComboParent", fields: [comboId], references: [id], onDelete: Cascade)
+  component Dish @relation("ComboComponent", fields: [componentDishId], references: [id], onDelete: Restrict)
+
+  @@unique([comboId, componentDishId])
+  @@index([componentDishId])
+  @@map("combo_items")
   @@schema("public")
 }

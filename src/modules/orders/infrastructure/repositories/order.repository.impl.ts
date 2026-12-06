@@ -5,6 +5,7 @@ import { buildPaginationQuery } from "../../../../common/helpers";
 import { PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
 import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
+import { ComboSnapshotPart } from "../../../dishes/domain/utils/combo.util";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
 import {
   IOrderCreate,
@@ -194,6 +195,7 @@ class OrderRepositoryImpl implements OrderRepository {
                    'variantId', oi.variant_id,
                    'variantNameSnapshot', oi.variant_name_snapshot,
                    'variantPriceSnapshot', oi.variant_price_snapshot,
+                   'comboSnapshot', oi.combo_snapshot,
                    'unitPrice', oi.unit_price,
                    'quantity', oi.quantity,
                    'notes', oi.notes,
@@ -357,7 +359,8 @@ class OrderRepositoryImpl implements OrderRepository {
 
     return {
       ...rest,
-      items,
+      // The only JSON column on a line is the combo snapshot this repository wrote itself.
+      items: items.map(item => ({ ...item, comboSnapshot: item.comboSnapshot as ComboSnapshotPart[] | null })),
       tableName: table?.name ?? null,
       floorName: floor?.name ?? null,
       customerName: customer?.name ?? null,

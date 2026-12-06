@@ -22,11 +22,33 @@ export class InventoryService {
    * be made, unless the plan lacks the feature or auto-consume is off for the dish, its branch or the restaurant. A dish with no recipe is untouched — it stays on its manual availability switch.
    */
   async consumeForItem(
-    item: IOrderedItem & { id: string; dishId: string },
+    item: IOrderedItem & {
+      id: string;
+      dishId: string;
+      comboParts?: { dishId: string; quantity: number; variantId?: string | null; addOnIds?: string[] }[];
+    },
     branchId: string,
     actorId: string,
     tx: PrismaTransaction
   ): Promise<void> {
+    // A combo has no recipe of its own: each part is consumed as its own dish (its own auto-consume setting), booked to the same order line.
+    if (item.comboParts?.length) {
+      for (const part of item.comboParts) {
+        await this.consumeForItem(
+          {
+            id: item.id,
+            dishId: part.dishId,
+            variantId: part.variantId ?? null,
+            addOnIds: part.addOnIds ?? [],
+            quantity: item.quantity * part.quantity,
+          },
+          branchId,
+          actorId,
+          tx
+        );
+      }
+      return;
+    }
     // Switched off for this dish, its branch or the restaurant: the kitchen starting it leaves stock alone.
     const settings = await this.inventoryRepository.findAutoConsumeSettings(item.dishId, tx);
     if (settings && !resolveAutoConsume(settings)) return;

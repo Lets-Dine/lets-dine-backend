@@ -1,5 +1,6 @@
+import { DishOffersService } from "../../../dish-offers/application/dish-offers.service";
 import { Injectable } from "@nestjs/common";
-import { AuditAction, OrderItemStatus, OrderStatus, OrderType, PaymentMethod } from "@prisma/client";
+import { AuditAction, DishKind, OrderItemStatus, OrderStatus, OrderType, PaymentMethod } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { can } from "../../../../common/auth";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "../../../../common/exceptions";
@@ -12,7 +13,9 @@ import { DiningSessionService } from "../../../dining-sessions/application/dinin
 import { DiningSessionRepository } from "../../../dining-sessions/domain/repositories/dining-session.repository";
 import { AddOnRepository } from "../../../add-ons/domain/repositories/add-on.repository";
 import { DishVariantRepository } from "../../../dish-variants/domain/repositories/dish-variant.repository";
+import { IComboComponent } from "../../../dishes/domain/interfaces/dish.interface";
 import { DishRepository } from "../../../dishes/domain/repositories/dish.repository";
+import { comboSuffix, resolveCombo } from "../../../dishes/domain/utils/combo.util";
 import { OrderRepository } from "../../../orders/domain/repositories/order.repository";
 import { calculateOrderTotals } from "../../../orders/domain/utils/money.util";
 import { deriveOrderStatus } from "../../../orders/domain/utils/order-status.util";
@@ -20,7 +23,7 @@ import { RESTAURANT_ERROR_MESSAGES } from "../../../restaurants/domain/constants
 import { RestaurantRepository } from "../../../restaurants/domain/repositories/restaurant.repository";
 import { PAYMENT_ERROR_MESSAGES } from "../../domain/constants";
 import { IPaymentWithItems } from "../../domain/interfaces/payment.interface";
-import { billDiffersFromOrder } from "../../domain/utils/bill-lines.util";
+import { billDiffersFromOrder, claimOrderedPrices, IPricedBillLine, orderedPricePool } from "../../domain/utils/bill-lines.util";
 import { openingTenders } from "../../domain/utils/tender.util";
 import { PaymentApprovalService } from "../payment-approval.service";
 import { IPaymentItemCreate, PaymentRepository } from "../../domain/repositories/payment.repository";
@@ -41,7 +44,8 @@ export class CompletePaymentUsecase {
     private readonly eventEmitter: EventEmitter2,
     private readonly loyaltyService: LoyaltyService,
     private readonly customerRepository: CustomerRepository,
-    private readonly approvalService: PaymentApprovalService
+    private readonly approvalService: PaymentApprovalService,
+    private readonly dishOffers: DishOffersService
   ) {}
 
   async execute(dto: CompletePaymentInput, authEntity: AuthEntity): Promise<IPaymentWithItems> {
@@ -89,7 +93,26 @@ export class CompletePaymentUsecase {
       if (!split && !dto.orderId && (await this.paymentRepository.billedItems(session.id, { tx })).some(row => row.orderItemId)) {
         throw new ConflictException(PAYMENT_ERROR_MESSAGES.SPLIT_IN_PROGRESS);
       }
-      const items = split ? split.items : await this.pricedItems(dto.items ?? [], session, tx);
+      // Lines the table already ordered are billed at the order's own price; only what was not ordered is priced from the menu.
+      const ordered = split
+        ? []
+        : (order
+            ? [order]
+            : (await this.orderRepository.findBySessionId(session.id, authEntity.restaurantId, session.branchId)).filter(
+                o => o.status !== OrderStatus.CANCELLED
+              )
+          ).flatMap(o =>
+            o.items
+              .filter(item => item.status !== OrderItemStatus.CANCELLED)
+              .map(item => ({
+                dishId: item.dishId,
+                variantId: item.variantId,
+                addOnIds: item.addOns.map(addOn => addOn.addOnId),
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+              }))
+          );
+      const items = split ? split.items : await this.pricedItems(dto.items ?? [], ordered, session, tx);
 
       // A split bill never defaults to the table's customer — every split would then credit them the same visit's points.
       const resolvedCustomerId = split ? null : await this.resolveCustomerId(session, order, authEntity.restaurantId);
@@ -339,6 +362,7 @@ export class CompletePaymentUsecase {
         item.dishNameSnapshot,
         item.variantNameSnapshot ? ` · ${item.variantNameSnapshot}` : "",
         item.addOns.length ? ` + ${item.addOns.map(addOn => addOn.nameSnapshot).join(", ")}` : "",
+        comboSuffix(item.comboSnapshot),
       ].join("");
       items.push({ dishId: item.dishId, orderItemId, dishNameSnapshot: name, unitPrice: item.unitPrice, quantity });
     }
@@ -347,12 +371,14 @@ export class CompletePaymentUsecase {
     return { items, left: unbilled - items.reduce((sum, line) => sum + line.quantity, 0) };
   }
 
-  /** Prices cashier-chosen lines fresh from the menu. */
+  /** Prices cashier-chosen lines: at the order's price where the table ordered them, otherwise fresh from the menu. */
   private async pricedItems(
     lines: NonNullable<CompletePaymentInput["items"]>,
+    ordered: IPricedBillLine[],
     session: { branchId: string },
     tx: PrismaTransaction
   ): Promise<IPaymentItemCreate[]> {
+    const priceOf = await this.dishOffers.pricer(session.branchId, { tx });
     const dishes = await this.dishRepository.findManyByIds(
       lines.map(line => line.dishId),
       { tx }
@@ -368,12 +394,15 @@ export class CompletePaymentUsecase {
       addOnIds.length ? this.addOnRepository.findManyByIds(addOnIds, { tx }) : Promise.resolve([]),
     ]);
 
-    return lines.map(line => {
+    const comboIds = dishes.filter(dish => dish.kind === DishKind.COMBO).map(dish => dish.id);
+    const comboParts = comboIds.length ? await this.dishRepository.findComponents(comboIds, { tx }) : new Map<string, IComboComponent[]>();
+
+    const pool = orderedPricePool(ordered);
+    return lines.flatMap(line => {
       const dish = dishes.find(candidate => candidate.id === line.dishId);
       if (!dish || dish.branchId !== session.branchId) {
         throw new NotFoundException({ ...PAYMENT_ERROR_MESSAGES.DISH_NOT_FOUND, detail: { dishId: line.dishId } });
       }
-
       // §36 — the variant must be this dish's own; a variant id is never taken to price a different dish.
       const variant = line.variantId ? variants.find(candidate => candidate?.id === line.variantId) : undefined;
       if (line.variantId && (!variant || variant.dishId !== dish.id)) {
@@ -392,13 +421,19 @@ export class CompletePaymentUsecase {
       });
 
       // Same rule an order is priced by: the variant's own price replaces the dish's, add-ons stack on top.
-      const unitPrice = (variant ? variant.price : dish.price) + lineAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
+      const unitPrice = priceOf(variant ? variant.price : dish.price, dish).price + lineAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
       const name = [
         dish.name,
         variant ? ` · ${variant.name}` : "",
         lineAddOns.length ? ` + ${lineAddOns.map(addOn => addOn.name).join(", ")}` : "",
+        comboSuffix(resolveCombo(comboParts.get(dish.id) ?? [], line.comboChoices) ?? comboParts.get(dish.id)),
       ].join("");
-      return { dishId: dish.id, dishNameSnapshot: name, unitPrice, quantity: line.quantity };
+      const { chunks, rest } = claimOrderedPrices(pool, line, line.quantity);
+      return [...chunks, ...(rest > 0 ? [{ unitPrice, quantity: rest }] : [])].map(chunk => ({
+        dishId: dish.id,
+        dishNameSnapshot: name,
+        ...chunk,
+      }));
     });
   }
 

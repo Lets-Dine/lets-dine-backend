@@ -55,7 +55,16 @@ class UserRepositoryImpl implements UserRepository {
     return this.toUser(user);
   }
 
-  private toUser(user: { id: string; email: string; name: string; phone: string | null; avatarUrl: string | null; isActive: boolean; createdAt: Date; updatedAt: Date }): IUser {
+  private toUser(user: {
+    id: string;
+    email: string;
+    name: string;
+    phone: string | null;
+    avatarUrl: string | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }): IUser {
     return {
       id: user.id,
       email: user.email,

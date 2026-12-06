@@ -9,6 +9,7 @@ import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticke
 import { OrderRepository } from "../../domain/repositories/order.repository";
 import { AdvanceKitchenTicketInput } from "../../interfaces/http/validations/advance-kitchen-ticket.validation";
 import { KITCHEN_TICKET_READY, KITCHEN_TICKET_UPDATED } from "../kitchen-ticket.service";
+import { stationsWaiting } from "../../domain/utils/combo-ticket.util";
 import { AdvanceOrderItemStatusUsecase } from "./advance-order-item-status.usecase";
 
 const STEPS = [OrderItemStatus.PREPARING, OrderItemStatus.READY] as const;
@@ -48,15 +49,31 @@ export class AdvanceKitchenTicketUsecase {
     const order = await this.orderRepository.findById(ticket.orderId);
     if (!order) throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
 
+    if (dto.status === OrderItemStatus.READY) await this.ticketRepository.markReady(id, new Date());
+    const allTickets = await this.ticketRepository.findByOrder(order.id);
+
+    let held = false;
     for (const itemId of itemIds) {
       const item = order.items.find(candidate => candidate.id === itemId);
       if (!item) continue;
+      // A combo cooked at both stations is READY only when every station's ticket for it is — the first Ready tap just marks its own.
+      const waitingOnStation = !!item.comboSnapshot?.length && stationsWaiting(allTickets, itemId);
       // Walk one step at a time (PENDING → PREPARING → READY). A line already at or past a step, or
       // cancelled/served, is skipped rather than failing the whole ticket.
       for (const step of STEPS.slice(0, STEPS.indexOf(dto.status) + 1)) {
         const have = RANK[item.status];
         if (have === undefined || have >= (RANK[step] as number)) continue;
-        await this.advanceItem.execute(order.id, itemId, { status: step }, authEntity);
+        if (step === OrderItemStatus.READY && waitingOnStation) {
+          held = true;
+          continue;
+        }
+        try {
+          await this.advanceItem.execute(order.id, itemId, { status: step }, authEntity);
+        } catch (error) {
+          // The other station tapped at the same moment and got there first: the line is already where we wanted it.
+          if (!(error instanceof BadRequestException && error.exception.key === ORDER_ERROR_MESSAGES.ITEM_INVALID_TRANSITION.key))
+            throw error;
+        }
         item.status = step;
       }
     }
@@ -65,7 +82,8 @@ export class AdvanceKitchenTicketUsecase {
     if (!ticket.acknowledgedAt) await this.ticketRepository.acknowledge(id, new Date());
     const updated = (await this.ticketRepository.findById(id)) as IKitchenTicket;
     this.eventEmitter.emit(KITCHEN_TICKET_UPDATED, updated);
-    if (dto.status === OrderItemStatus.READY) this.eventEmitter.emit(KITCHEN_TICKET_READY, updated);
+    // Not while a combo is still waiting on the other station: nobody should be sent to collect half of it.
+    if (dto.status === OrderItemStatus.READY && !held) this.eventEmitter.emit(KITCHEN_TICKET_READY, updated);
     return updated;
   }
 }

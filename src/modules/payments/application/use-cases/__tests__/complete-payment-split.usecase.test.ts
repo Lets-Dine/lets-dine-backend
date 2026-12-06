@@ -1,3 +1,4 @@
+import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
 import { Test } from "@nestjs/testing";
 import { StaffRole } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -71,6 +72,10 @@ describe("CompletePaymentUsecase — split by item", () => {
         { provide: LoyaltyService, useValue: { earnForPayment: jest.fn(), planRedemption: jest.fn(), recordRedemption: jest.fn() } },
         { provide: CustomerRepository, useValue: { findById: jest.fn() } },
         { provide: PaymentApprovalService, useValue: { verify: jest.fn() } },
+        {
+          provide: DishOffersService,
+          useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
+        },
       ],
     }).compile();
     usecase = module.get(CompletePaymentUsecase);

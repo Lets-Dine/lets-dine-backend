@@ -57,3 +57,37 @@ describe("diffTicketLines", () => {
     expect(drafts[0].station).toBe(KitchenStation.KITCHEN);
   });
 });
+
+describe("diffTicketLines — combo spanning stations", () => {
+  const slice = (station: KitchenStation, over: Partial<CurrentItem> = {}) => item({ perStation: true, station, ...over });
+
+  it("sends one line to each station", () => {
+    const drafts = diffTicketLines([slice(KitchenStation.KITCHEN), slice(KitchenStation.BAR)], []);
+    expect(drafts.map(d => [d.station, d.qtyDelta])).toEqual([
+      [KitchenStation.KITCHEN, 2],
+      [KitchenStation.BAR, 2],
+    ]);
+  });
+
+  it("is idempotent once both stations were told", () => {
+    const told = [sent(2), sent(2, { station: KitchenStation.BAR })];
+    expect(diffTicketLines([slice(KitchenStation.KITCHEN), slice(KitchenStation.BAR)], told)).toEqual([]);
+  });
+
+  it("voids both slices when the combo is cancelled", () => {
+    const told = [sent(2), sent(2, { station: KitchenStation.BAR })];
+    const gone = { status: OrderItemStatus.CANCELLED };
+    const drafts = diffTicketLines([slice(KitchenStation.KITCHEN, gone), slice(KitchenStation.BAR, gone)], told);
+    expect(drafts.map(d => [d.station, d.qtyDelta])).toEqual([
+      [KitchenStation.KITCHEN, -2],
+      [KitchenStation.BAR, -2],
+    ]);
+  });
+
+  it("does not void a slice its station already plated, even though the line is still PREPARING", () => {
+    const told = [sent(2), sent(2, { station: KitchenStation.BAR })];
+    const gone = { status: OrderItemStatus.CANCELLED };
+    const drafts = diffTicketLines([slice(KitchenStation.KITCHEN, { ...gone, stationDone: true }), slice(KitchenStation.BAR, gone)], told);
+    expect(drafts.map(d => [d.station, d.qtyDelta])).toEqual([[KitchenStation.BAR, -2]]);
+  });
+});

@@ -13,4 +13,6 @@ export interface IDishVariant {
   dietaryType: DishDietaryType;
   createdAt: Date;
   updatedAt: Date;
+  /** Set on the diner menu while a scheduled offer applies: what this variant costs right now. */
+  offerPrice?: number;
 }

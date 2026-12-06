@@ -1,7 +1,7 @@
 import { ORDER_PLACED_BY_DINER } from "../../../notifications/domain/constants";
 import { Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import { DeliveryChannel, OrderType } from "@prisma/client";
+import { DeliveryChannel, DishKind, OrderType } from "@prisma/client";
 import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
 import { PrismaTransaction } from "../../../../common/prisma";
 import { AddOnRepository } from "../../../add-ons/domain/repositories/add-on.repository";
@@ -9,6 +9,7 @@ import { EntitlementService } from "../../../billing/application/entitlement.ser
 import { BranchRepository } from "../../../branches/domain/repositories/branch.repository";
 import { isTakingOrders } from "../../../branches/domain/utils/branch-hours.util";
 import { CustomerRepository } from "../../../customers/domain/repositories/customer.repository";
+import { DishOffersService } from "../../../dish-offers/application/dish-offers.service";
 import { IDishVariant } from "../../../dish-variants/domain/interfaces/dish-variant.interface";
 import { DishVariantRepository } from "../../../dish-variants/domain/repositories/dish-variant.repository";
 import { IDish } from "../../../dishes/domain/interfaces/dish.interface";
@@ -18,6 +19,7 @@ import { RESTAURANT_ERROR_MESSAGES } from "../../../restaurants/domain/constants
 import { RestaurantRepository } from "../../../restaurants/domain/repositories/restaurant.repository";
 import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
+import { comboLineSnapshot } from "../../domain/utils/combo-line.util";
 import { IOrderItemCreate, OrderRepository } from "../../domain/repositories/order.repository";
 import { calculateOrderTotals } from "../../domain/utils/money.util";
 import { CreateOrderInput } from "../../interfaces/http/validations/create-order.validation";
@@ -42,7 +44,8 @@ export class CreateOrderUsecase {
     private readonly customerRepository: CustomerRepository,
     private readonly branchRepository: BranchRepository,
     private readonly eventEmitter: EventEmitter2,
-    private readonly entitlementService: EntitlementService
+    private readonly entitlementService: EntitlementService,
+    private readonly dishOffers: DishOffersService
   ) {}
 
   /**
@@ -83,7 +86,8 @@ export class CreateOrderUsecase {
       const dishes = await this.dishRepository.findManyByIds(dishIds, { tx });
       const variantsByDish = await this.dishVariantRepository.findManyByDishIds(dishIds, { isArchived: false, tx });
 
-      const items = await Promise.all(dto.lines.map(line => this.toOrderItem(line, dishes, variantsByDish, session.branchId, tx)));
+      const priceOf = await this.dishOffers.pricer(session.branchId, { tx });
+      const items = await Promise.all(dto.lines.map(line => this.toOrderItem(line, dishes, variantsByDish, session.branchId, tx, priceOf)));
 
       // §22 — `customerId` is the one field exclusive to a delivery session (a floor
       // session also has no `tableId`, so that alone can't be the delivery check).
@@ -193,7 +197,8 @@ export class CreateOrderUsecase {
     dishes: IDish[],
     variantsByDish: Record<string, IDishVariant[]>,
     branchId: string,
-    tx: PrismaTransaction
+    tx: PrismaTransaction,
+    priceOf: Awaited<ReturnType<DishOffersService["pricer"]>>
   ): Promise<IOrderItemCreate> {
     const dish = dishes.find(candidate => candidate.id === line.dishId);
 
@@ -237,13 +242,16 @@ export class CreateOrderUsecase {
     });
     const addOnsTotal = selectedAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
 
+    const parts = dish.kind === DishKind.COMBO ? (await this.dishRepository.findComponents([dish.id], { tx })).get(dish.id) : undefined;
+
     return {
+      comboSnapshot: comboLineSnapshot(dish, parts, line.comboChoices),
       dishId: dish.id,
       dishNameSnapshot: dish.name,
       imageUrlSnapshot: dish.imageUrl,
       // §36 — the price comes from the selected variant (or the dish row when it has none)
-      // plus every selected add-on's own row, never from the cart.
-      unitPrice: (variant ? variant.price : dish.price) + addOnsTotal,
+      // plus every selected add-on's own row, never from the cart. A scheduled offer discounts the base price only.
+      unitPrice: priceOf(variant ? variant.price : dish.price, dish).price + addOnsTotal,
       quantity: line.quantity,
       notes: line.note ?? "",
       variantId: variant?.id ?? null,

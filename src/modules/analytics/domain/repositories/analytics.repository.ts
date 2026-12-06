@@ -98,9 +98,17 @@ export abstract class AnalyticsRepository {
     options?: AnalyticsFetchOptions
   ): Promise<IWeekdayHourCell[]>;
   /** Non-cancelled orders and their totals per order type; a type with no orders is not returned. */
-  abstract fetchOrderTypeTotals(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IOrderTypeTotals[]>;
+  abstract fetchOrderTypeTotals(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<IOrderTypeTotals[]>;
   /** Item revenue by menu category, largest first. */
-  abstract fetchCategoryRevenue(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<ICategoryRevenue[]>;
+  abstract fetchCategoryRevenue(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<ICategoryRevenue[]>;
   /** Dine-in tables, highest completed revenue first. */
   abstract fetchTableTurnover(
     scope: IAnalyticsScope,

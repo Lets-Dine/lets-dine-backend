@@ -14,13 +14,13 @@ const line = (orderItemId: string | null, qtyDelta = 1) => ({ id: `l-${orderItem
 
 describe("AdvanceKitchenTicketUsecase", () => {
   let usecase: AdvanceKitchenTicketUsecase;
-  let tickets: { findById: jest.Mock; acknowledge: jest.Mock };
+  let tickets: { findById: jest.Mock; acknowledge: jest.Mock; markReady: jest.Mock; findByOrder: jest.Mock };
   let orders: { findById: jest.Mock };
   let advanceItem: { execute: jest.Mock };
   let events: { emit: jest.Mock };
 
   beforeEach(async () => {
-    tickets = { findById: jest.fn(), acknowledge: jest.fn() };
+    tickets = { findById: jest.fn(), acknowledge: jest.fn(), markReady: jest.fn(), findByOrder: jest.fn().mockResolvedValue([]) };
     orders = { findById: jest.fn() };
     advanceItem = { execute: jest.fn() };
     events = { emit: jest.fn() };
@@ -81,5 +81,27 @@ describe("AdvanceKitchenTicketUsecase", () => {
   it("refuses a cancellation ticket — nothing to start or finish", async () => {
     tickets.findById.mockResolvedValue(ticket([line("i1", -1), line(null)]));
     await expect(usecase.execute("t", { status: OrderItemStatus.READY }, authUser)).rejects.toThrow(BadRequestException);
+  });
+
+  describe("a combo cooked at two stations", () => {
+    const combo = { id: "i1", status: OrderItemStatus.PREPARING, comboSnapshot: [{ dishId: "d" }] };
+    const other = (readyAt: Date | null) => ({ id: "t2", readyAt, lines: [line("i1")] });
+
+    it("stays PREPARING when the other station has not tapped Ready", async () => {
+      tickets.findById.mockResolvedValue(ticket([line("i1")]));
+      tickets.findByOrder.mockResolvedValue([other(null)]);
+      orders.findById.mockResolvedValue({ id: "o", items: [{ ...combo }] });
+      await usecase.execute("t", { status: OrderItemStatus.READY }, authUser);
+      expect(tickets.markReady).toHaveBeenCalledWith("t", expect.any(Date));
+      expect(advanceItem.execute).not.toHaveBeenCalled();
+    });
+
+    it("goes READY once the other station already has", async () => {
+      tickets.findById.mockResolvedValue(ticket([line("i1")]));
+      tickets.findByOrder.mockResolvedValue([other(new Date())]);
+      orders.findById.mockResolvedValue({ id: "o", items: [{ ...combo }] });
+      await usecase.execute("t", { status: OrderItemStatus.READY }, authUser);
+      expect(advanceItem.execute.mock.calls.map(c => c[2].status)).toEqual([OrderItemStatus.READY]);
+    });
   });
 });

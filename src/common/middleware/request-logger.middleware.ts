@@ -9,7 +9,9 @@ export class RequestLoggerMiddleware implements NestMiddleware {
     const start = Date.now();
 
     res.on("finish", () => {
-      this.logger.log(`${req.method} ${req.originalUrl} ${res.statusCode} - ${Date.now() - start}ms`);
+      // A diner's reservation link carries its secret token in the path; keep it out of the logs.
+      const url = req.originalUrl.replace(/(\/public\/reservations\/)[^/?]+/, "$1:token");
+      this.logger.log(`${req.method} ${url} ${res.statusCode} - ${Date.now() - start}ms`);
     });
 
     next();

@@ -18,6 +18,8 @@ model KitchenTicket {
   createdAt          DateTime       @default(now()) @map("created_at")
   /// Set by an explicit tap on the pass — an open screen alone doesn't prove anyone saw it.
   acknowledgedAt     DateTime?      @map("acknowledged_at")
+  /// Set when the station taps Ready. A combo line spanning kitchen and bar is READY only once every ticket holding it is.
+  readyAt            DateTime?      @map("ready_at")
   /// Set once a printer confirms the slip came out.
   printedAt          DateTime?      @map("printed_at")
   /// The front of house chose to stop warning about this ticket (told the kitchen another way). Only hides

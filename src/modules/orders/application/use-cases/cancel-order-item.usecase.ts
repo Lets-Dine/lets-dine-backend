@@ -36,8 +36,8 @@ export class CancelOrderItemUsecase {
       if (!item) throw new NotFoundException(ORDER_ERROR_MESSAGES.ITEM_NOT_FOUND);
 
       if (order.tableId) await this.orderRepository.lockTable(order.tableId, { tx });
-      if (await this.orderRepository.hasBilledItems({ itemId }, { tx })) throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
-
+      if (await this.orderRepository.hasBilledItems({ itemId: item.id }, { tx }))
+        throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
       if (!new OrderItemEntity(item).isCancellable()) {
         throw new BadRequestException({ ...ORDER_ERROR_MESSAGES.ITEM_NOT_CANCELLABLE, detail: { status: item.status } });
       }
@@ -45,7 +45,7 @@ export class CancelOrderItemUsecase {
       const restaurant = await this.restaurantRepository.findByIdForBranch(order.restaurantId, order.branchId, { tx });
       if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
 
-      const afterItemUpdate = await this.orderRepository.updateItemStatus(itemId, OrderItemStatus.CANCELLED, { tx });
+      const afterItemUpdate = await this.orderRepository.updateItemStatus(item.id, OrderItemStatus.CANCELLED, { tx });
 
       const billableLines = afterItemUpdate.items
         .filter(line => line.status !== OrderItemStatus.CANCELLED)

@@ -1,4 +1,5 @@
 import { DeliveryChannel } from "@prisma/client";
+import { WeeklyHours } from "../utils/opening-hours.util";
 
 export interface IRestaurant {
   id: string;
@@ -35,6 +36,16 @@ export interface IRestaurant {
   latitude: number | null;
   longitude: number | null;
   googleUrl: string | null;
+  /** Display number for diners; `whatsappNumber` is the separate wa.me number. */
+  phone: string | null;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  tiktokUrl: string | null;
+  websiteUrl: string | null;
+  /** Null = hours not set. An empty array for a day means closed. */
+  openingHours: WeeklyHours | null;
+  /** Off = diners cannot request a table. */
+  reservationsEnabled: boolean;
   /** Null = set up by us, not yet claimed by its owner. */
   claimedAt: Date | null;
   isActive: boolean;

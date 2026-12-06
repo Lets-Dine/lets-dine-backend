@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { NotFoundException } from "../../../../common/exceptions";
 import { AddOnRepository } from "../../../add-ons/domain/repositories/add-on.repository";
 import { PublicBranchService } from "../../../branches/application/public-branch.service";
+import { DishOffersService } from "../../../dish-offers/application/dish-offers.service";
 import { DishVariantRepository } from "../../../dish-variants/domain/repositories/dish-variant.repository";
 import { DishRepository } from "../../../dishes/domain/repositories/dish.repository";
 import { MenuCategoryRepository } from "../../../menu-categories/domain/repositories/menu-category.repository";
@@ -26,7 +27,8 @@ export class FetchMenuUsecase {
     private readonly dishRepository: DishRepository,
     private readonly addOnRepository: AddOnRepository,
     private readonly dishVariantRepository: DishVariantRepository,
-    private readonly publicBranchService: PublicBranchService
+    private readonly publicBranchService: PublicBranchService,
+    private readonly dishOffers: DishOffersService
   ) {}
 
   async execute(restaurantSlug: string, query: FetchMenuQuery = {}): Promise<IMenu> {
@@ -46,12 +48,28 @@ export class FetchMenuUsecase {
     const dishIds = dishes.map(dish => dish.id);
     const addOnIdsByDish = await this.addOnRepository.findLinkedIdsByDishIds(dishIds);
     const variantsByDish = await this.dishVariantRepository.findManyByDishIds(dishIds, { isArchived: false });
+    // What the order will actually charge right now — the server prices it, so the client never repeats the rounding.
+    const priceOf = await this.dishOffers.pricer(branch.id);
+    const { changeAt } = await this.dishOffers.live(branch.id);
 
     return {
       restaurant: { ...restaurant, ...rating },
       categories: categories.rows,
-      dishes: dishes.map(dish => ({ ...dish, addOnIds: addOnIdsByDish[dish.id] ?? [], variants: variantsByDish[dish.id] ?? [] })),
+      dishes: dishes.map(dish => {
+        const base = priceOf(dish.price, dish);
+        const variants = (variantsByDish[dish.id] ?? []).map(variant => {
+          const priced = priceOf(variant.price, dish);
+          return priced.offerId ? { ...variant, offerPrice: priced.price } : variant;
+        });
+        return {
+          ...dish,
+          addOnIds: addOnIdsByDish[dish.id] ?? [],
+          variants,
+          offer: base.percentOff === null ? null : { percentOff: base.percentOff, price: base.price },
+        };
+      }),
       addOns: addOns.rows,
+      offersChangeAt: changeAt,
     };
   }
 }

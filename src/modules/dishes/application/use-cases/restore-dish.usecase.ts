@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction } from "@prisma/client";
+import { AuditAction, DishKind } from "@prisma/client";
 import { ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
@@ -20,6 +20,11 @@ export class RestoreDishUsecase {
       throw new NotFoundException(DISH_ERROR_MESSAGES.NOT_FOUND);
     }
     if (!existing.isArchived) throw new ConflictException(DISH_ERROR_MESSAGES.NOT_ARCHIVED);
+
+    if (existing.kind === DishKind.COMBO) {
+      const parts = (await this.dishRepository.findComponents([id])).get(id) ?? [];
+      if (parts.some(part => part.isArchived)) throw new ConflictException(DISH_ERROR_MESSAGES.COMBO_PART_ARCHIVED);
+    }
 
     const restored = await this.dishRepository.update(id, { isArchived: false }, { actorId: authEntity.sub });
 

@@ -1,3 +1,4 @@
+import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
 import { EntitlementService } from "../../../../billing/application/entitlement.service";
 import { BranchRepository } from "../../../../branches/domain/repositories/branch.repository";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -108,6 +109,10 @@ describe("CreateOrderUsecase", () => {
         { provide: DishVariantRepository, useValue: { findManyByDishIds: jest.fn() } },
         { provide: CustomerRepository, useValue: { findById: jest.fn(), upsert: jest.fn() } },
         { provide: EventEmitter2, useValue: { emit: jest.fn(), emitAsync: jest.fn() } },
+        {
+          provide: DishOffersService,
+          useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
+        },
         { provide: EntitlementService, useValue: { recordOrder: jest.fn().mockResolvedValue({ used: 1, level: "ok" }) } },
       ],
     }).compile();

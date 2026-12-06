@@ -32,6 +32,8 @@ export interface IKitchenTicket {
   number: number;
   createdAt: Date;
   acknowledgedAt: Date | null;
+  /** When the station tapped Ready — what lets a combo spanning stations wait for the slowest one. */
+  readyAt?: Date | null;
   printedAt: Date | null;
   warningDismissedAt?: Date | null;
   lines: IKitchenTicketLine[];

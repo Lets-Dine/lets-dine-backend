@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction } from "@prisma/client";
+import { AuditAction, DishKind } from "@prisma/client";
 import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
@@ -24,6 +24,7 @@ export class SetDishAddOnsUsecase {
     if (!dish || !isInActiveBranch(authEntity, dish)) {
       throw new NotFoundException(DISH_ERROR_MESSAGES.NOT_FOUND);
     }
+    if (dish.kind === DishKind.COMBO) throw new BadRequestException(DISH_ERROR_MESSAGES.COMBO_NO_OPTIONS);
 
     const addOns = await this.addOnRepository.findManyByIds(dto.addOnIds);
     if (addOns.length !== dto.addOnIds.length || addOns.some(addOn => !isInActiveBranch(authEntity, addOn))) {

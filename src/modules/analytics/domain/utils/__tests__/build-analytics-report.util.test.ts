@@ -35,7 +35,12 @@ describe("build-analytics-report util", () => {
     });
 
     it("steps through a month boundary", () => {
-      expect(lastLocalDates(new Date("2026-03-02T12:00:00.000Z"), "UTC", 4)).toEqual(["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"]);
+      expect(lastLocalDates(new Date("2026-03-02T12:00:00.000Z"), "UTC", 4)).toEqual([
+        "2026-02-27",
+        "2026-02-28",
+        "2026-03-01",
+        "2026-03-02",
+      ]);
     });
   });
 

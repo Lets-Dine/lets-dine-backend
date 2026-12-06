@@ -18,7 +18,7 @@ describe("ArchiveDishUsecase", () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ArchiveDishUsecase,
-        { provide: DishRepository, useValue: { findById: jest.fn(), update: jest.fn() } },
+        { provide: DishRepository, useValue: { findById: jest.fn(), update: jest.fn(), findCombosUsing: jest.fn().mockResolvedValue([]) } },
         { provide: AuditLogService, useValue: { record: jest.fn() } },
       ],
     }).compile();
@@ -73,6 +73,19 @@ describe("ArchiveDishUsecase", () => {
 
       // Act & Assert
       await expect(usecase.execute("dish-1", authUser)).rejects.toThrow(new NotFoundException(DISH_ERROR_MESSAGES.NOT_FOUND));
+    });
+
+    it("refuses while the dish is part of a live combo", async () => {
+      dishRepository.findById.mockResolvedValue({
+        id: "dish-1",
+        restaurantId: authUser.restaurantId,
+        branchId: authUser.branchId,
+        isArchived: false,
+        name: "Momo",
+      } as any);
+      (dishRepository as any).findCombosUsing.mockResolvedValue([{ id: "combo-1" }]);
+      await expect(usecase.execute("dish-1", authUser)).rejects.toThrow();
+      expect(dishRepository.update).not.toHaveBeenCalled();
     });
   });
 });

@@ -19,6 +19,11 @@ export const completePaymentSchema = z
           variantId: z.string().uuid().nullish(),
           /** The extras that were ordered. Each adds its own price on top. */
           addOnIds: z.array(z.string().uuid()).max(20).default([]),
+          /** For a combo with "pick one" parts: which option was chosen in each — only used to write the invoice line. */
+          comboChoices: z
+            .array(z.object({ slot: z.number().int().min(0).max(11), dishId: z.string().uuid() }))
+            .max(12)
+            .optional(),
           quantity: z.number().int().min(1).max(50),
         })
       )

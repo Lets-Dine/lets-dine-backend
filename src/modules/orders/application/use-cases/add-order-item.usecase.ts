@@ -1,14 +1,16 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
+import { AuditAction, DishKind, OrderItemStatus, OrderStatus } from "@prisma/client";
 import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AddOnRepository } from "../../../add-ons/domain/repositories/add-on.repository";
 import { CUSTOMER_ERROR_MESSAGES } from "../../../customers/domain/constants";
 import { CustomerRepository } from "../../../customers/domain/repositories/customer.repository";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
+import { DishOffersService } from "../../../dish-offers/application/dish-offers.service";
 import { IDishVariant } from "../../../dish-variants/domain/interfaces/dish-variant.interface";
 import { DishVariantRepository } from "../../../dish-variants/domain/repositories/dish-variant.repository";
 import { DiningSessionRepository } from "../../../dining-sessions/domain/repositories/dining-session.repository";
+import { comboLineSnapshot } from "../../domain/utils/combo-line.util";
 import { DishRepository } from "../../../dishes/domain/repositories/dish.repository";
 import { RESTAURANT_ERROR_MESSAGES } from "../../../restaurants/domain/constants";
 import { RestaurantRepository } from "../../../restaurants/domain/repositories/restaurant.repository";
@@ -70,7 +72,8 @@ export class AddOrderItemUsecase {
     private readonly customerRepository: CustomerRepository,
     private readonly auditLogService: AuditLogService,
     private readonly kitchenTicketService: KitchenTicketService,
-    private readonly updateOrderStatusUsecase: UpdateOrderStatusUsecase
+    private readonly updateOrderStatusUsecase: UpdateOrderStatusUsecase,
+    private readonly dishOffers: DishOffersService
   ) {}
 
   async execute(tableId: string, dto: AddOrderItemInput, authEntity: AuthEntity): Promise<IOrderWithItems> {
@@ -117,7 +120,7 @@ export class AddOrderItemUsecase {
         }
         return addOn;
       });
-      const unitPrice = (variant ? variant.price : dish.price) + selectedAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
+      const addOnsPrice = selectedAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
       const addOnSnapshots: IOrderItemAddOn[] = selectedAddOns.map(addOn => ({
         addOnId: addOn.id,
         nameSnapshot: addOn.name,
@@ -127,8 +130,14 @@ export class AddOrderItemUsecase {
       const variantNameSnapshot = variant?.name ?? null;
       const variantPriceSnapshot = variant?.price ?? null;
 
+      const parts = dish.kind === DishKind.COMBO ? (await this.dishRepository.findComponents([dish.id], { tx })).get(dish.id) : undefined;
+      const comboSnapshot = comboLineSnapshot(dish, parts, dto.comboChoices);
+
       const restaurant = await this.restaurantRepository.findByIdForBranch(authEntity.restaurantId, table.branchId, { tx });
       if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
+      // A scheduled offer discounts the base (dish or variant) price; add-ons stack on top, undiscounted.
+      const priceOf = await this.dishOffers.pricer(table.branchId, { tx });
+      const unitPrice = priceOf(variant ? variant.price : dish.price, dish).price + addOnsPrice;
 
       const session = await this.diningSessionRepository.findOpenByTableId(tableId, { tx });
       const latest = await this.orderRepository.findLatestByTableId(tableId, authEntity.restaurantId, { tx });
@@ -164,6 +173,7 @@ export class AddOrderItemUsecase {
                 variantNameSnapshot,
                 variantPriceSnapshot,
                 addOns: addOnSnapshots,
+                comboSnapshot,
               },
             ],
             ...totals,
@@ -188,7 +198,11 @@ export class AddOrderItemUsecase {
         item =>
           item.dishId === dish.id &&
           item.variantId === variantId &&
+          // A unit added under a different price (an offer started or ended) is its own line, never averaged into the old one.
+          item.unitPrice === unitPrice &&
           item.status === OrderItemStatus.PENDING &&
+          // A combo whose parts changed since the line was added is a different line.
+          JSON.stringify(item.comboSnapshot ?? null) === JSON.stringify(comboSnapshot ?? null) &&
           sameAddOnSet(item.addOns, dto.addOnIds)
       );
 
@@ -214,6 +228,7 @@ export class AddOrderItemUsecase {
                   variantNameSnapshot,
                   variantPriceSnapshot,
                   addOns: addOnSnapshots,
+                  comboSnapshot,
                 },
               ],
           updateQuantity: mergeable ? [{ id: mergeable.id, quantity: mergeable.quantity + 1 }] : [],

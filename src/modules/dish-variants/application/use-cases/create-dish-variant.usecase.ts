@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction } from "@prisma/client";
-import { NotFoundException } from "../../../../common/exceptions";
+import { AuditAction, DishKind } from "@prisma/client";
+import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
 import { DISH_ERROR_MESSAGES } from "../../../dishes/domain/constants";
@@ -22,6 +22,7 @@ export class CreateDishVariantUsecase {
     if (!dish || !isInActiveBranch(authEntity, dish)) {
       throw new NotFoundException(DISH_ERROR_MESSAGES.NOT_FOUND);
     }
+    if (dish.kind === DishKind.COMBO) throw new BadRequestException(DISH_ERROR_MESSAGES.COMBO_NO_OPTIONS);
 
     const variant = await this.dishVariantRepository.create({ ...dto, dishId }, { actorId: authEntity.sub });
 

@@ -39,12 +39,22 @@ export class DishMarginRepository {
         SELECT oi.dish_id,
                SUM(oi.quantity)::int                                                  AS units,
                SUM(oi.unit_price * oi.quantity)::float8                               AS revenue,
-               COALESCE(SUM(oi.quantity) FILTER (WHERE ic.known), 0)::int             AS costed_units,
-               COALESCE(SUM(oi.unit_price * oi.quantity) FILTER (WHERE ic.known), 0)::float8 AS costed_revenue,
-               SUM(ic.cost) FILTER (WHERE ic.known)                                   AS cost
+               COALESCE(SUM(oi.quantity) FILTER (WHERE ic.known AND costable), 0)::int             AS costed_units,
+               COALESCE(SUM(oi.unit_price * oi.quantity) FILTER (WHERE ic.known AND costable), 0)::float8 AS costed_revenue,
+               SUM(ic.cost) FILTER (WHERE ic.known AND costable)                                   AS cost
         FROM order_items oi
         JOIN orders o ON o.id = oi.order_id
         LEFT JOIN item_cost ic ON ic.order_item_id = oi.id
+        -- A combo whose part has no recipe drew nothing for it, so the lots it did draw would understate its cost: uncosted, never free.
+        CROSS JOIN LATERAL (
+          SELECT oi.combo_snapshot IS NULL OR NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(oi.combo_snapshot) part
+            WHERE NOT EXISTS (
+              SELECT 1 FROM recipe_lines rl
+              WHERE rl.dish_id = (part->>'dishId')::uuid AND rl.variant_id IS NULL AND rl.add_on_id IS NULL
+            )
+          ) AS costable
+        ) cc
         WHERE o.restaurant_id = ${q.restaurantId}::uuid
           AND o.branch_id = ${q.branchId}::uuid
           AND o.created_at >= ${q.from} AND o.created_at < ${q.to}
@@ -65,6 +75,19 @@ export class DishMarginRepository {
         WHERE rl.variant_id IS NULL AND rl.add_on_id IS NULL
         GROUP BY rl.dish_id
       ),
+      -- A combo has no recipe: its recipe cost is its parts' (unknown if any part is). A slot of alternatives costs what its options cost on average.
+      combo_recipe AS (
+        SELECT slots.combo_id AS dish_id,
+               CASE WHEN BOOL_AND(slots.cost IS NOT NULL) THEN SUM(slots.cost) END AS recipe_cost
+        FROM (
+          SELECT ci.combo_id, ci.slot,
+                 CASE WHEN BOOL_AND(r.recipe_cost IS NOT NULL) THEN AVG(ci.quantity * r.recipe_cost) END AS cost
+          FROM combo_items ci
+          LEFT JOIN recipe r ON r.dish_id = ci.component_dish_id
+          GROUP BY ci.combo_id, ci.slot
+        ) slots
+        GROUP BY slots.combo_id
+      ),
       rated AS (
         SELECT dish_id, COUNT(*)::int AS rating_count, AVG(overall)::float8 AS avg_rating,
                COUNT(*) FILTER (WHERE would_order_again)::int AS again_count
@@ -77,12 +100,13 @@ export class DishMarginRepository {
                COALESCE(rt.rating_count, 0) AS rating_count, rt.avg_rating, rt.again_count,
                COALESCE(s.units, 0) AS units, COALESCE(s.revenue, 0) AS revenue,
                COALESCE(s.costed_units, 0) AS costed_units, COALESCE(s.costed_revenue, 0) AS costed_revenue,
-               s.cost, r.recipe_cost,
+               s.cost, COALESCE(r.recipe_cost, cr.recipe_cost) AS recipe_cost,
                s.costed_revenue - s.cost AS margin,
                CASE WHEN s.costed_revenue > 0 THEN (s.costed_revenue - s.cost) / s.costed_revenue END AS margin_pct
         FROM dishes d
         LEFT JOIN sold s ON s.dish_id = d.id
         LEFT JOIN recipe r ON r.dish_id = d.id
+        LEFT JOIN combo_recipe cr ON cr.dish_id = d.id
         LEFT JOIN rated rt ON rt.dish_id = d.id
         WHERE d.restaurant_id = ${q.restaurantId}::uuid AND d.branch_id = ${q.branchId}::uuid
           AND (NOT d.is_archived OR s.units > 0)

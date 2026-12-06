@@ -5,6 +5,7 @@ import { DishVariantsModule } from "../dish-variants/dish-variants.module";
 import { MenuCategoriesModule } from "../menu-categories/menu-categories.module";
 import { DishStatsService } from "./application/dish-stats.service";
 import { ArchiveDishUsecase } from "./application/use-cases/archive-dish.usecase";
+import { ComboUsecase } from "./application/use-cases/combo.usecase";
 import { CreateDishUsecase } from "./application/use-cases/create-dish.usecase";
 import { FetchAllDishesUsecase } from "./application/use-cases/fetch-all-dishes.usecase";
 import { FetchDishByIdUsecase } from "./application/use-cases/fetch-dish-by-id.usecase";
@@ -15,6 +16,7 @@ import { DishRepository } from "./domain/repositories/dish.repository";
 import { DishStatsRepository } from "./domain/repositories/dish-stats.repository";
 import DishRepositoryImpl from "./infrastructure/repositories/dish.repository.impl";
 import DishStatsRepositoryImpl from "./infrastructure/repositories/dish-stats.repository.impl";
+import { ComboController } from "./interfaces/http/combo.controller";
 import { DishController } from "./interfaces/http/dish.controller";
 import { PublicDishController } from "./interfaces/http/public-dish.controller";
 import { BillingModule } from "../billing/billing.module";
@@ -23,10 +25,11 @@ import { BillingModule } from "../billing/billing.module";
   // AddOnsModule and DishVariantsModule also depend on this module (their use cases need
   // DishRepository to validate dish ownership) — genuine cycles, broken with forwardRef on both sides.
   imports: [MenuCategoriesModule, AuditLogsModule, BillingModule, forwardRef(() => AddOnsModule), forwardRef(() => DishVariantsModule)],
-  controllers: [DishController, PublicDishController],
+  controllers: [DishController, ComboController, PublicDishController],
   providers: [
     DishStatsService,
     CreateDishUsecase,
+    ComboUsecase,
     UpdateDishUsecase,
     ArchiveDishUsecase,
     RestoreDishUsecase,
