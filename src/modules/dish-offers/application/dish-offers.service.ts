@@ -29,8 +29,8 @@ export class DishOffersService {
   }
 
   async create(dto: CreateOfferInput, authEntity: AuthEntity): Promise<DishOffer> {
-    if (dto.dishId) {
-      const dish = await this.dishRepository.findById(dto.dishId);
+    for (const dishId of new Set(dto.dishIds)) {
+      const dish = await this.dishRepository.findById(dishId);
       if (!dish || !isInActiveBranch(authEntity, dish)) throw new NotFoundException(DISH_ERROR_MESSAGES.NOT_FOUND);
     }
     return this.offerRepository.create(authEntity.restaurantId, authEntity.branchId, dto);
@@ -77,7 +77,15 @@ export class DishOffersService {
     ]);
     if (!branch) throw new NotFoundException(BRANCH_NOT_FOUND);
     return {
-      rules: runningOffers(offers, now, branch.timezone).map(({ dishId, categoryId, percentOff }) => ({ dishId, categoryId, percentOff })),
+      rules: runningOffers(offers, now, branch.timezone).map(({ id, name, dishIds, categoryId, percentOff, endMinute, endsOn }) => ({
+        id,
+        name,
+        dishIds,
+        categoryId,
+        percentOff,
+        endMinute,
+        endsOn: endsOn ? endsOn.toISOString().slice(0, 10) : null,
+      })),
       changeAt: nextScheduleChange(offers, now, branch.timezone),
     };
   }

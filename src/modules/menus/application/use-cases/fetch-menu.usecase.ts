@@ -50,7 +50,7 @@ export class FetchMenuUsecase {
     const variantsByDish = await this.dishVariantRepository.findManyByDishIds(dishIds, { isArchived: false });
     // What the order will actually charge right now — the server prices it, so the client never repeats the rounding.
     const priceOf = await this.dishOffers.pricer(branch.id);
-    const { changeAt } = await this.dishOffers.live(branch.id);
+    const { rules, changeAt } = await this.dishOffers.live(branch.id);
 
     return {
       restaurant: { ...restaurant, ...rating },
@@ -69,6 +69,7 @@ export class FetchMenuUsecase {
         };
       }),
       addOns: addOns.rows,
+      offers: rules,
       offersChangeAt: changeAt,
     };
   }

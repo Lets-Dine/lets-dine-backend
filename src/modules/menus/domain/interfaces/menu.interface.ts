@@ -16,6 +16,16 @@ export interface IMenu {
   categories: IMenuCategory[];
   dishes: IDishWithStats[];
   addOns: IAddOn[];
+  /** The offers running right now, by name, with what they cover and when they end today. */
+  offers: {
+    id: string;
+    name: string;
+    dishIds: string[];
+    categoryId: string | null;
+    percentOff: number;
+    endMinute: number;
+    endsOn: string | null;
+  }[];
   /** When the scheduled offers shown here next start or stop, so the client can refetch then; null when none will within a day. */
   offersChangeAt: Date | null;
 }

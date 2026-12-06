@@ -3,7 +3,8 @@ import { applyOffers, IOfferRule, nextScheduleChange, runningOffers } from "../o
 const dish = { id: "d1", categoryId: "c1" };
 const offer = (over: Partial<IOfferRule> = {}): IOfferRule => ({
   id: "o1",
-  dishId: "d1",
+  name: "Happy hour",
+  dishIds: ["d1"],
   categoryId: null,
   percentOff: 20,
   days: [],
@@ -23,11 +24,17 @@ describe("applyOffers", () => {
     expect(applyOffers(12345, dish, [offer()], at, NPT)).toEqual({ price: 9876, listPrice: 12345, offerId: "o1", percentOff: 20 });
   });
 
+  it("matches any dish an offer lists", () => {
+    const multi = [offer({ dishIds: ["x", "d1"] })];
+    expect(applyOffers(1000, dish, multi, at, NPT).percentOff).toBe(20);
+    expect(applyOffers(1000, { id: "y", categoryId: "c1" }, multi, at, NPT).offerId).toBeNull();
+  });
+
   it("matches a category offer and picks the larger discount", () => {
     const best = applyOffers(
       10000,
       dish,
-      [offer({ id: "a", percentOff: 10 }), offer({ id: "b", dishId: null, categoryId: "c1", percentOff: 30 })],
+      [offer({ id: "a", percentOff: 10 }), offer({ id: "b", dishIds: [], categoryId: "c1", percentOff: 30 })],
       at,
       NPT
     );
@@ -36,7 +43,7 @@ describe("applyOffers", () => {
   });
 
   it("ignores other dishes, paused offers and wrong weekdays", () => {
-    const none = [offer({ dishId: "other" }), offer({ isActive: false }), offer({ days: [1] })];
+    const none = [offer({ dishIds: ["other"] }), offer({ isActive: false }), offer({ days: [1] })];
     expect(applyOffers(10000, dish, none, at, NPT).offerId).toBeNull();
     expect(applyOffers(10000, dish, [offer({ days: [6] })], at, NPT).offerId).toBe("o1");
   });
@@ -60,7 +67,7 @@ describe("applyOffers", () => {
 describe("runningOffers / nextOfferChange", () => {
   // 15:45 in Kathmandu is minute 945.
   it("lists what is running now, whatever it covers", () => {
-    const offers = [offer({ id: "a" }), offer({ id: "b", dishId: null, categoryId: "c9", startMinute: 1000 })];
+    const offers = [offer({ id: "a" }), offer({ id: "b", dishIds: [], categoryId: "c9", startMinute: 1000 })];
     expect(runningOffers(offers, at, NPT).map(o => o.id)).toEqual(["a"]);
   });
 

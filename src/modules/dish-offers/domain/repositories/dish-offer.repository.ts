@@ -3,7 +3,7 @@ import { PrismaTransaction } from "../../../../common/prisma";
 
 export interface IDishOfferInput {
   name: string;
-  dishId: string | null;
+  dishIds: string[];
   categoryId: string | null;
   percentOff: number;
   days: number[];

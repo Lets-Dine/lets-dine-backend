@@ -9,8 +9,8 @@ export const realDate = z
 
 const base = z.object({
   name: z.string().trim().min(1).max(120),
-  /** Exactly one of these: a single dish, or every dish in a category. */
-  dishId: z.string().uuid().nullable().default(null),
+  /** Either these dishes, or every dish in a category. */
+  dishIds: z.array(z.string().uuid()).max(200).default([]),
   categoryId: z.string().uuid().nullable().default(null),
   percentOff: z.number().int().min(1).max(99),
   /** 0 = Sunday … 6 = Saturday; empty = every day. */
@@ -24,7 +24,7 @@ const base = z.object({
 });
 
 export const createOfferSchema = base
-  .refine(offer => (offer.dishId === null) !== (offer.categoryId === null), "Set a dish or a category, not both")
+  .refine(offer => (offer.dishIds.length > 0) !== (offer.categoryId !== null), "Set dishes or a category, not both")
   .refine(offer => offer.startMinute < offer.endMinute, "The window must end after it starts")
   .refine(offer => !offer.startsOn || !offer.endsOn || offer.startsOn <= offer.endsOn, "The end date is before the start date");
 

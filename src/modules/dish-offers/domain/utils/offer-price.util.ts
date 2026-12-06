@@ -12,7 +12,8 @@ export interface ISchedule {
 
 export interface IOfferRule extends ISchedule {
   id: string;
-  dishId: string | null;
+  name: string;
+  dishIds: string[];
   categoryId: string | null;
   percentOff: number;
 }
@@ -67,7 +68,7 @@ export function withinSchedule(schedule: ISchedule, now: Date, timeZone: string)
 
 /** True when the offer is switched on, covers this dish, and `now` falls inside its dates, weekdays and hours. */
 export function offerApplies(offer: IOfferRule, dish: { id: string; categoryId: string }, now: Date, timeZone: string): boolean {
-  if (offer.dishId ? offer.dishId !== dish.id : offer.categoryId !== dish.categoryId) return false;
+  if (offer.dishIds.length > 0 ? !offer.dishIds.includes(dish.id) : offer.categoryId !== dish.categoryId) return false;
   return inWindow(offer, localClock(now, timeZone));
 }
 
