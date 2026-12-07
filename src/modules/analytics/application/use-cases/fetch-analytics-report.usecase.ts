@@ -11,6 +11,7 @@ import {
   dailyRevenueStart,
   fillDailyRevenue,
   lastLocalDates,
+  localDatesIn,
   rankDishes,
   toCategoryShares,
   toWeekdayGrid,
@@ -40,13 +41,15 @@ export class FetchAnalyticsReportUsecase {
     const { current, previous } =
       query.from && query.to ? resolveCustomRanges(query.from, query.to, timeZone) : resolveComparisonRanges(query.period, timeZone, now);
     const scope = resolveAnalyticsScope(authEntity, query.branchId);
-    const dates = lastLocalDates(now, timeZone, DAILY_REVENUE_DAYS);
+    // Web keeps its fixed 30-day trend; `trend=range` (mobile) draws the selected window instead.
+    const trend = query.trend === "range" ? current : { from: dailyRevenueStart(now, DAILY_REVENUE_DAYS), to: now };
+    const dates = query.trend === "range" ? localDatesIn(current, timeZone) : lastLocalDates(now, timeZone, DAILY_REVENUE_DAYS);
 
     const [windows, revenue, dishesServed, dailyBuckets, cells, categories, orderTypes, tables, prep, dishSales] = await Promise.all([
       this.analyticsRepository.fetchOrderWindowTotals(scope, current, previous),
       this.analyticsRepository.fetchRevenueComparison(scope, current, previous),
       this.analyticsRepository.fetchDishesServed(scope, current),
-      this.analyticsRepository.fetchRevenueByBucket(scope, { from: dailyRevenueStart(now, DAILY_REVENUE_DAYS), to: now }, "day", timeZone),
+      this.analyticsRepository.fetchRevenueByBucket(scope, trend, "day", timeZone),
       this.analyticsRepository.fetchWeekdayHourOrders(scope, current, timeZone),
       this.analyticsRepository.fetchCategoryRevenue(scope, current),
       this.analyticsRepository.fetchOrderTypeTotals(scope, current),

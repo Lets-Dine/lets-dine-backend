@@ -28,6 +28,15 @@ export function lastLocalDates(now: Date, timeZone: string, days: number): strin
   );
 }
 
+/** Every restaurant-local date `range` touches, oldest first. `range.to` is an instant (or an exclusive midnight), so the last date is the one just before it. */
+export function localDatesIn(range: { from: Date; to: Date }, timeZone: string): string[] {
+  const last = new Date(range.to.getTime() - 1);
+  const a = zonedDateParts(range.from, timeZone);
+  const b = zonedDateParts(last, timeZone);
+  const days = Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / DAY_MS) + 1;
+  return lastLocalDates(last, timeZone, Math.max(days, 1));
+}
+
 /** The instant the oldest of `days` local dates begins — the lower bound of the daily revenue query. */
 export function dailyRevenueStart(now: Date, days: number): Date {
   // One day of slack either side of a DST change is harmless: the date keys below, not this bound, define the slots.

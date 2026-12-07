@@ -3,6 +3,7 @@ import {
   averageOrderValue,
   fillDailyRevenue,
   lastLocalDates,
+  localDatesIn,
   rankDishes,
   toCategoryShares,
   toWeekdayGrid,
@@ -42,6 +43,11 @@ describe("build-analytics-report util", () => {
         "2026-03-02",
       ]);
     });
+  });
+
+  it("lists the local dates a window touches, treating `to` as exclusive", () => {
+    const range = { from: new Date("2026-01-12T18:15:00.000Z"), to: new Date("2026-01-14T18:15:00.000Z") }; // Kathmandu 13th 00:00 → 15th 00:00
+    expect(localDatesIn(range, "Asia/Kathmandu")).toEqual(["2026-01-13", "2026-01-14"]);
   });
 
   it("fills days with no payments with zero", () => {
