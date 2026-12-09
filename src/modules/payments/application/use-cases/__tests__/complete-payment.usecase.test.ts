@@ -6,6 +6,7 @@ import { ConflictException, ForbiddenException, NotFoundException } from "../../
 import { buildAuthEntity } from "../../../../../common/testing";
 import { CustomerRepository } from "../../../../customers/domain/repositories/customer.repository";
 import { AuditLogService } from "../../../../audit-logs/application/audit-log.service";
+import { InventoryService } from "../../../../inventory/application/inventory.service";
 import { DiningSessionService } from "../../../../dining-sessions/application/dining-session.service";
 import { DiningSessionRepository } from "../../../../dining-sessions/domain/repositories/dining-session.repository";
 import { AddOnRepository } from "../../../../add-ons/domain/repositories/add-on.repository";
@@ -87,6 +88,7 @@ describe("CompletePaymentUsecase", () => {
           provide: DishOffersService,
           useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
         },
+        { provide: InventoryService, useValue: { consumeForItem: jest.fn() } },
       ],
     }).compile();
 

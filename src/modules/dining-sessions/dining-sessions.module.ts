@@ -3,6 +3,7 @@ import { AuditLogsModule } from "../audit-logs/audit-logs.module";
 import { BranchesModule } from "../branches/branches.module";
 import { CustomersModule } from "../customers/customers.module";
 import { FloorsModule } from "../floors/floors.module";
+import { InventoryModule } from "../inventory/inventory.module";
 import { OrdersModule } from "../orders/orders.module";
 import { RestaurantsModule } from "../restaurants/restaurants.module";
 import { TablesModule } from "../tables/tables.module";
@@ -35,6 +36,7 @@ import {
     RestaurantsModule,
     TablesModule,
     FloorsModule,
+    InventoryModule,
     AuditLogsModule,
     CustomersModule,
     forwardRef(() => OrdersModule),

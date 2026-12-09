@@ -8,6 +8,7 @@ import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { PrismaTransaction } from "../../../../common/prisma";
 import { CustomerRepository } from "../../../customers/domain/repositories/customer.repository";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
+import { InventoryService } from "../../../inventory/application/inventory.service";
 import { LoyaltyService } from "../../../loyalty/application/loyalty.service";
 import { DiningSessionService } from "../../../dining-sessions/application/dining-session.service";
 import { DiningSessionRepository } from "../../../dining-sessions/domain/repositories/dining-session.repository";
@@ -45,7 +46,8 @@ export class CompletePaymentUsecase {
     private readonly loyaltyService: LoyaltyService,
     private readonly customerRepository: CustomerRepository,
     private readonly approvalService: PaymentApprovalService,
-    private readonly dishOffers: DishOffersService
+    private readonly dishOffers: DishOffersService,
+    private readonly inventoryService: InventoryService
   ) {}
 
   async execute(dto: CompletePaymentInput, authEntity: AuthEntity): Promise<IPaymentWithItems> {
@@ -253,13 +255,8 @@ export class CompletePaymentUsecase {
         // `endSession` below, which a floor order's "no shared bill" rule (§16b) must not trigger.
         const paidAt = new Date();
         // A pickup settles at the counter like a closed table: the food is handed over with the bill, so its unfinished lines are served here.
-        let items = order.items;
-        if (order.orderType === OrderType.PICKUP) {
-          for (const item of order.items) {
-            if (item.status === OrderItemStatus.CANCELLED || item.status === OrderItemStatus.SERVED) continue;
-            items = (await this.orderRepository.updateItemStatus(item.id, OrderItemStatus.SERVED, { tx })).items;
-          }
-        }
+        const items =
+          order.orderType === OrderType.PICKUP ? await this.serveUnfinishedItems(order, authEntity.sub, tx) : order.items;
         const status = deriveOrderStatus(items, order.cancelledAt, order.orderType, { paidAt });
         const updatedOrder = await this.orderRepository.update(
           order.id,
@@ -270,10 +267,72 @@ export class CompletePaymentUsecase {
       } else if (dto.endSession && (!split || split.left === 0)) {
         // A split bill ends the visit only with the last share; until then the table stays open for the rest.
         await this.diningSessionService.endSession(session, authEntity, tx, { paid: true });
+      } else if (split && split.affectedOrders.length > 0) {
+        const paidAt = new Date();
+        for (const { order: affected, fullyBilledItems, allBilled } of split.affectedOrders) {
+          const items = await this.serveUnfinishedItems(
+            { branchId: affected.branchId, items: allBilled ? affected.items : fullyBilledItems },
+            authEntity.sub,
+            tx,
+            affected.items
+          );
+          const nextPaidAt = allBilled ? paidAt : affected.paidAt;
+          const status = deriveOrderStatus(items, affected.cancelledAt, affected.orderType, { paidAt: nextPaidAt });
+          const updatedOrder = await this.orderRepository.update(
+            affected.id,
+            {
+              paidAt: nextPaidAt,
+              status: status ?? affected.status,
+              completedAt: status === OrderStatus.COMPLETED ? paidAt : affected.completedAt,
+            },
+            { tx, actorId: authEntity.sub }
+          );
+          this.eventEmitter.emit("order.updated", updatedOrder);
+        }
       }
 
       return payment;
     });
+  }
+
+  /** Serves unfinished lines on a paid order, deducting stock for any PENDING line that skipped PREPARING. */
+  private async serveUnfinishedItems<
+    T extends {
+      id: string;
+      dishId: string;
+      variantId: string | null;
+      addOns?: { addOnId: string }[];
+      quantity: number;
+      status: OrderItemStatus;
+      comboSnapshot?: { dishId: string; quantity: number; variantId?: string | null; addOnIds?: string[] }[] | null;
+    },
+  >(
+    order: { branchId: string; items: T[] },
+    actorId: string,
+    tx: PrismaTransaction,
+    fallbackItems: T[] = order.items
+  ) {
+    let items: { status: OrderItemStatus }[] = fallbackItems;
+    for (const item of order.items) {
+      if (item.status === OrderItemStatus.CANCELLED || item.status === OrderItemStatus.SERVED) continue;
+      if (item.status === OrderItemStatus.PENDING) {
+        await this.inventoryService.consumeForItem(
+          {
+            id: item.id,
+            dishId: item.dishId,
+            variantId: item.variantId,
+            addOnIds: (item.addOns ?? []).map(addOn => addOn.addOnId),
+            quantity: item.quantity,
+            comboParts: item.comboSnapshot ?? undefined,
+          },
+          order.branchId,
+          actorId,
+          tx
+        );
+      }
+      items = (await this.orderRepository.updateItemStatus(item.id, OrderItemStatus.SERVED, { tx })).items;
+    }
+    return items;
   }
 
   /**
@@ -329,7 +388,15 @@ export class CompletePaymentUsecase {
     session: { id: string; branchId: string; tableId: string | null },
     authEntity: AuthEntity,
     tx: PrismaTransaction
-  ): Promise<{ items: IPaymentItemCreate[]; left: number }> {
+  ): Promise<{
+    items: IPaymentItemCreate[];
+    left: number;
+    affectedOrders: {
+      order: Awaited<ReturnType<OrderRepository["findBySessionId"]>>[number];
+      fullyBilledItems: Awaited<ReturnType<OrderRepository["findBySessionId"]>>[number]["items"];
+      allBilled: boolean;
+    }[];
+  }> {
     if (!can(authEntity.role, "payments:split")) throw new ForbiddenException(PAYMENT_ERROR_MESSAGES.SPLIT_NOT_ALLOWED);
     if (!session.tableId) throw new ConflictException(PAYMENT_ERROR_MESSAGES.SPLIT_TABLE_ONLY);
     const [orders, billedRows] = await Promise.all([
@@ -368,7 +435,17 @@ export class CompletePaymentUsecase {
     }
 
     const unbilled = [...open.values()].reduce((sum, entry) => sum + Math.max(entry.left, 0), 0);
-    return { items, left: unbilled - items.reduce((sum, line) => sum + line.quantity, 0) };
+    const affectedOrders = orders.flatMap(order => {
+      if (order.status === OrderStatus.CANCELLED || order.paidAt) return [];
+      const live = order.items.filter(item => item.status !== OrderItemStatus.CANCELLED);
+      if (live.length === 0) return [];
+      const fullyBilledItems = live.filter(
+        item => wanted.has(item.id) && (open.get(item.id)?.left ?? 0) - (wanted.get(item.id) ?? 0) === 0
+      );
+      const allBilled = live.every(item => (open.get(item.id)?.left ?? 0) - (wanted.get(item.id) ?? 0) === 0);
+      return fullyBilledItems.length > 0 || allBilled ? [{ order, fullyBilledItems, allBilled }] : [];
+    });
+    return { items, left: unbilled - items.reduce((sum, line) => sum + line.quantity, 0), affectedOrders };
   }
 
   /** Prices cashier-chosen lines: at the order's price where the table ordered them, otherwise fresh from the menu. */

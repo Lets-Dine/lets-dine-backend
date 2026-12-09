@@ -8,6 +8,7 @@ import { RestaurantRepository } from "../../../restaurants/domain/repositories/r
 import { DiningTableRepository } from "../../../tables/domain/repositories/dining-table.repository";
 import { FloorRepository } from "../../../floors/domain/repositories/floor.repository";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
+import { InventoryService } from "../../../inventory/application/inventory.service";
 import { DINING_SESSION_ERROR_MESSAGES } from "../../domain/constants";
 import { DiningSessionRepository } from "../../domain/repositories/dining-session.repository";
 import { KitchenTicketService } from "../../../orders/application/kitchen-ticket.service";
@@ -73,6 +74,7 @@ describe("DiningSessionService", () => {
         { provide: AuditLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: KitchenTicketService, useValue: { reconcile: jest.fn().mockResolvedValue([]), announce: jest.fn() } },
+        { provide: InventoryService, useValue: { consumeForItem: jest.fn() } },
       ],
     }).compile();
 
@@ -252,6 +254,13 @@ describe("DiningSessionService", () => {
 
       await service.endSession(session as any, authUser, tx, { paid: true });
 
+      expect((service as any).inventoryService.consumeForItem).toHaveBeenCalledTimes(1);
+      expect((service as any).inventoryService.consumeForItem).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "item-1" }),
+        undefined,
+        authUser.sub,
+        tx
+      );
       expect(orderRepository.updateItemStatus).toHaveBeenCalledWith("item-1", OrderItemStatus.SERVED, { tx });
       expect(orderRepository.update).toHaveBeenCalledWith(
         "order-1",

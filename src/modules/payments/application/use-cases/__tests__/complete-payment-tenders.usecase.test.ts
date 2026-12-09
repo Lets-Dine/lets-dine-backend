@@ -39,7 +39,8 @@ function build() {
     { earnForPayment: jest.fn(), planRedemption: jest.fn(), recordRedemption: jest.fn() } as any,
     customerRepository as any,
     { verify: jest.fn() } as any,
-    { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) } as any
+    { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) } as any,
+    { consumeForItem: jest.fn() } as any
   );
   return { usecase, paymentRepository };
 }

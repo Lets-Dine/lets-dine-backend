@@ -7,6 +7,7 @@ import { CustomersModule } from "../customers/customers.module";
 import { DiningSessionsModule } from "../dining-sessions/dining-sessions.module";
 import { DishesModule } from "../dishes/dishes.module";
 import { DishVariantsModule } from "../dish-variants/dish-variants.module";
+import { InventoryModule } from "../inventory/inventory.module";
 import { LoyaltyModule } from "../loyalty/loyalty.module";
 import { OrdersModule } from "../orders/orders.module";
 import { UsersModule } from "../users/users.module";
@@ -39,6 +40,7 @@ import { PublicPaymentController } from "./interfaces/http/public-payment.contro
     DishesModule,
     DishVariantsModule,
     DishOffersModule,
+    InventoryModule,
     LoyaltyModule,
     OrdersModule,
     RestaurantsModule,

@@ -18,6 +18,7 @@ import { deriveOrderStatus } from "../../orders/domain/utils/order-status.util";
 import { RESTAURANT_ERROR_MESSAGES } from "../../restaurants/domain/constants";
 import { RestaurantRepository } from "../../restaurants/domain/repositories/restaurant.repository";
 import { AuditLogService } from "../../audit-logs/application/audit-log.service";
+import { InventoryService } from "../../inventory/application/inventory.service";
 import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
 
 /**
@@ -35,7 +36,8 @@ export class DiningSessionService {
     private readonly restaurantRepository: RestaurantRepository,
     private readonly auditLogService: AuditLogService,
     private readonly eventEmitter: EventEmitter2,
-    private readonly kitchenTicketService: KitchenTicketService
+    private readonly kitchenTicketService: KitchenTicketService,
+    private readonly inventoryService: InventoryService
   ) {}
 
   async resolveActive(token: string, options?: { tx?: PrismaTransaction }): Promise<IDiningSession> {
@@ -165,6 +167,21 @@ export class DiningSessionService {
           item.status === OrderItemStatus.PREPARING ||
           item.status === OrderItemStatus.READY
         ) {
+          if (item.status === OrderItemStatus.PENDING) {
+            await this.inventoryService.consumeForItem(
+              {
+                id: item.id,
+                dishId: item.dishId,
+                variantId: item.variantId,
+                addOnIds: (item.addOns ?? []).map(addOn => addOn.addOnId),
+                quantity: item.quantity,
+                comboParts: item.comboSnapshot ?? undefined,
+              },
+              order.branchId,
+              authEntity.sub,
+              tx
+            );
+          }
           items = (await this.orderRepository.updateItemStatus(item.id, OrderItemStatus.SERVED, { tx })).items;
         }
       }

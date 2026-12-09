@@ -6,6 +6,7 @@ import { ConflictException, ForbiddenException } from "../../../../../common/exc
 import { buildAuthEntity } from "../../../../../common/testing";
 import { CustomerRepository } from "../../../../customers/domain/repositories/customer.repository";
 import { AuditLogService } from "../../../../audit-logs/application/audit-log.service";
+import { InventoryService } from "../../../../inventory/application/inventory.service";
 import { DiningSessionService } from "../../../../dining-sessions/application/dining-session.service";
 import { DiningSessionRepository } from "../../../../dining-sessions/domain/repositories/dining-session.repository";
 import { AddOnRepository } from "../../../../add-ons/domain/repositories/add-on.repository";
@@ -64,7 +65,7 @@ describe("CompletePaymentUsecase — split by item", () => {
         { provide: AddOnRepository, useValue: { findManyByIds: jest.fn() } },
         {
           provide: OrderRepository,
-          useValue: { findById: jest.fn(), findBySessionId: jest.fn().mockResolvedValue([order]), update: jest.fn() },
+          useValue: { findById: jest.fn(), findBySessionId: jest.fn().mockResolvedValue([order]), update: jest.fn(), updateItemStatus: jest.fn() },
         },
         { provide: RestaurantRepository, useValue: { findByIdForBranch: jest.fn().mockResolvedValue(restaurant) } },
         { provide: AuditLogService, useValue: { record: jest.fn() } },
@@ -76,6 +77,7 @@ describe("CompletePaymentUsecase — split by item", () => {
           provide: DishOffersService,
           useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
         },
+        { provide: InventoryService, useValue: { consumeForItem: jest.fn() } },
       ],
     }).compile();
     usecase = module.get(CompletePaymentUsecase);
@@ -136,6 +138,95 @@ describe("CompletePaymentUsecase — split by item", () => {
   it("should refuse anyone but a manager or above", async () => {
     await expect(pay([{ orderItemId: "tea", quantity: 1 }], buildAuthEntity({ role: StaffRole.STAFF }))).rejects.toBeInstanceOf(
       ForbiddenException
+    );
+  });
+
+  it("should mark a fully-billed order COMPLETED, deduct stock for PENDING items only, and leave other orders open", async () => {
+    const order1 = {
+      ...order,
+      branchId: manager.branchId,
+      status: "ACCEPTED",
+      cancelledAt: null,
+      orderType: "DINE_IN",
+      paidAt: null,
+      completedAt: null,
+      items: [
+        { ...line("momo", "Momo", 200, 2), variantId: null, status: "PENDING" },
+        { ...line("tea", "Tea", 50, 1), variantId: null, status: "PREPARING" },
+      ],
+    };
+    const order2 = { id: "order-2", branchId: manager.branchId, status: "UNPAID", customerId: null, cancelledAt: null, orderType: "DINE_IN", paidAt: null, completedAt: null, items: [line("soup", "Soup", 150, 1)] };
+    const orderRepo = (usecase as any).orderRepository as jest.Mocked<OrderRepository>;
+    const inventoryService = (usecase as any).inventoryService as jest.Mocked<InventoryService>;
+    orderRepo.findBySessionId.mockResolvedValue([order1 as any, order2 as any]);
+    orderRepo.updateItemStatus.mockResolvedValue({
+      ...order1,
+      items: order1.items.map(i => ({ ...i, status: "SERVED" })),
+    } as any);
+    orderRepo.update.mockResolvedValue({ ...order1, status: "COMPLETED" } as any);
+
+    await pay([
+      { orderItemId: "momo", quantity: 2 },
+      { orderItemId: "tea", quantity: 1 },
+    ]);
+
+    expect(diningSessionService.endSession).not.toHaveBeenCalled();
+    expect(inventoryService.consumeForItem).toHaveBeenCalledTimes(1);
+    expect(inventoryService.consumeForItem).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "momo", dishId: "dish-momo", quantity: 2 }),
+      manager.branchId,
+      manager.sub,
+      tx
+    );
+    expect(orderRepo.updateItemStatus).toHaveBeenCalledWith("momo", "SERVED", { tx });
+    expect(orderRepo.updateItemStatus).toHaveBeenCalledWith("tea", "SERVED", { tx });
+    expect(orderRepo.update).toHaveBeenCalledTimes(1);
+    expect(orderRepo.update).toHaveBeenCalledWith(
+      "order-1",
+      expect.objectContaining({ status: "COMPLETED", paidAt: expect.any(Date), completedAt: expect.any(Date) }),
+      expect.objectContaining({ tx, actorId: manager.sub })
+    );
+  });
+
+  it("should deduct stock and serve a split-paid dish immediately even when other dishes on the same order remain unpaid", async () => {
+    const order1 = {
+      ...order,
+      branchId: manager.branchId,
+      status: "ACCEPTED",
+      cancelledAt: null,
+      orderType: "DINE_IN",
+      paidAt: null,
+      completedAt: null,
+      items: [
+        { ...line("momo", "Momo", 200, 2), variantId: null, status: "PENDING" },
+        { ...line("tea", "Tea", 50, 1), variantId: null, status: "PENDING" },
+      ],
+    };
+    const orderRepo = (usecase as any).orderRepository as jest.Mocked<OrderRepository>;
+    const inventoryService = (usecase as any).inventoryService as jest.Mocked<InventoryService>;
+    orderRepo.findBySessionId.mockResolvedValue([order1 as any]);
+    orderRepo.updateItemStatus.mockResolvedValue({
+      ...order1,
+      items: [order1.items[0], { ...order1.items[1], status: "SERVED" }],
+    } as any);
+    orderRepo.update.mockResolvedValue({ ...order1, status: "PREPARING" } as any);
+
+    await pay([{ orderItemId: "tea", quantity: 1 }]);
+
+    expect(diningSessionService.endSession).not.toHaveBeenCalled();
+    expect(inventoryService.consumeForItem).toHaveBeenCalledTimes(1);
+    expect(inventoryService.consumeForItem).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "tea", dishId: "dish-tea", quantity: 1 }),
+      manager.branchId,
+      manager.sub,
+      tx
+    );
+    expect(orderRepo.updateItemStatus).toHaveBeenCalledTimes(1);
+    expect(orderRepo.updateItemStatus).toHaveBeenCalledWith("tea", "SERVED", { tx });
+    expect(orderRepo.update).toHaveBeenCalledWith(
+      "order-1",
+      expect.objectContaining({ status: "PREPARING", paidAt: null, completedAt: null }),
+      expect.objectContaining({ tx, actorId: manager.sub })
     );
   });
 });
