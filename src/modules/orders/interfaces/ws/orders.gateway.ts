@@ -11,7 +11,7 @@ import {
   WebSocketServer,
 } from "@nestjs/websockets";
 import { Server, Socket } from "socket.io";
-import { can, StaffAccessPolicy } from "../../../../common/auth";
+import { applyLiveAccess, can, StaffAccessPolicy, StaffMembershipPolicy } from "../../../../common/auth";
 import { ForbiddenException } from "../../../../common/exceptions";
 import { type AuthEntity } from "../../../../common/interfaces";
 import { KitchenStation } from "@prisma/client";
@@ -76,7 +76,8 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly diningSessionService: DiningSessionService,
     private readonly fetchSessionOrderUsecase: FetchSessionOrderUsecase,
     private readonly jwtService: JwtService,
-    private readonly staffAccessPolicy: StaffAccessPolicy
+    private readonly staffAccessPolicy: StaffAccessPolicy,
+    private readonly staffMembershipPolicy: StaffMembershipPolicy
   ) {}
 
   handleConnection(client: Socket): void {
@@ -120,7 +121,9 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async subscribeToQueue(@ConnectedSocket() client: Socket, @MessageBody() payload: SubscribeQueuePayload): Promise<void> {
     try {
       const authEntity = await this.jwtService.verifyAsync<AuthEntity>(payload.token);
-      if (!can(authEntity.role, "orders:view")) {
+      // The token outlives a revoke or a deactivation, so ask the database, as AuthGuard does.
+      await applyLiveAccess(authEntity, this.staffMembershipPolicy);
+      if (!can(authEntity, "orders:view")) {
         client.emit("subscribe:error", { scope: "queue", message: "You do not have permission to view orders." });
         return;
       }
@@ -148,7 +151,9 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       if (!Object.values(KitchenStation).includes(payload.station)) throw new Error("unknown station");
       const authEntity = await this.jwtService.verifyAsync<AuthEntity>(payload.token);
-      if (!can(authEntity.role, "orders:view")) {
+      // The token outlives a revoke or a deactivation, so ask the database, as AuthGuard does.
+      await applyLiveAccess(authEntity, this.staffMembershipPolicy);
+      if (!can(authEntity, "orders:view")) {
         client.emit("subscribe:error", { scope: "station", message: "You do not have permission to view orders." });
         return;
       }

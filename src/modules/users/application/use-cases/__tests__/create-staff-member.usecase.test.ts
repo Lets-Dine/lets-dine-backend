@@ -177,5 +177,13 @@ describe("CreateStaffMemberUsecase", () => {
       await expect(usecase.execute(dto, authUser)).rejects.toThrow(new ConflictException(STAFF_MEMBER_ERROR_MESSAGES.ALREADY_EXISTS));
       expect(restaurantMemberRepository.create).not.toHaveBeenCalled();
     });
+
+    it("should not let a delegate add someone above their own permissions", async () => {
+      // Arrange
+      const delegate = buildAuthEntity({ role: StaffRole.STAFF, permissions: ["settings:edit"] });
+
+      // Act & Assert
+      await expect(usecase.execute({ ...dto, role: StaffRole.MANAGER }, delegate)).rejects.toThrow(ForbiddenException);
+    });
   });
 });

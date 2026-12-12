@@ -115,7 +115,7 @@ export class PaymentApprovalService {
   }
 
   private canApproveHere(member: IStaffMember, authEntity: AuthEntity): boolean {
-    if (!member.isActive || !can(member.role, "payments:discount")) return false;
+    if (!member.isActive || !can(member, "payments:discount")) return false;
     return member.role === "OWNER" || member.branchIds.includes(authEntity.branchId);
   }
 }

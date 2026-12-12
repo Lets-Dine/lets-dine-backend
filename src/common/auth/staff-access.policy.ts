@@ -1,5 +1,6 @@
 import { SetMetadata } from "@nestjs/common";
 import { StaffRole } from "@prisma/client";
+import type { Permission } from "./permissions";
 
 export const ALLOW_WHEN_SUSPENDED_KEY = "allow_when_suspended";
 
@@ -32,6 +33,6 @@ export abstract class StaffAccessPolicy {
  * provides the implementation so `common/auth` stays free of feature imports.
  */
 export abstract class StaffMembershipPolicy {
-  /** Throws UnauthorizedException when the membership or the user behind it is no longer active. */
-  abstract assertIsActiveMember(subject: { memberId: string }): Promise<void>;
+  /** Throws UnauthorizedException when the membership or the user behind it is no longer active. Returns the member's resolved permissions (undefined = the base role's), read fresh so a change applies at once. */
+  abstract assertIsActiveMember(subject: { memberId: string }): Promise<{ role: StaffRole; permissions?: Permission[] }>;
 }

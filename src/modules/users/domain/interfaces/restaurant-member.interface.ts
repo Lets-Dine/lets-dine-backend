@@ -1,4 +1,5 @@
 import { StaffRole } from "@prisma/client";
+import type { Permission } from "../../../../common/auth/permissions";
 
 export interface IRestaurantMember {
   id: string;
@@ -20,4 +21,10 @@ export interface IStaffMember extends IRestaurantMember {
   hasApprovalPin: boolean;
   /** Branches a MANAGER/STAFF member is pinned to. Empty for an OWNER, who reaches every branch. */
   branchIds: string[];
+  customRoleId: string | null;
+  customRoleName: string | null;
+  grantedPermissions: Permission[];
+  revokedPermissions: Permission[];
+  /** Resolved list (custom role + overrides); undefined means the base role's. */
+  permissions?: Permission[];
 }

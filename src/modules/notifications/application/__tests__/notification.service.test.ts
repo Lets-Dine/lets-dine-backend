@@ -5,10 +5,18 @@ import { NotificationService } from "../notification.service";
 const target = { restaurantId: "rest-1", branchId: "branch-1" };
 const message = { title: "New order", body: "Table 4" };
 
-function build(devices: { token: string; role: StaffRole }[], options: { enabled?: boolean; suspended?: boolean; dead?: string[] } = {}) {
+function build(
+  devices: { token: string; role: StaffRole; revoked?: string[] }[],
+  options: { enabled?: boolean; suspended?: boolean; dead?: string[] } = {}
+) {
   const prisma = {
     deviceToken: {
-      findMany: jest.fn().mockResolvedValue(devices.map(d => ({ token: d.token, member: { role: d.role } }))),
+      findMany: jest.fn().mockResolvedValue(
+        devices.map(d => ({
+          token: d.token,
+          member: { role: d.role, grantedPermissions: [], revokedPermissions: d.revoked ?? [], customRole: null },
+        }))
+      ),
       deleteMany: jest.fn(),
     },
   };
@@ -119,5 +127,16 @@ describe("NotificationService devices", () => {
     await service.unregister({ memberId: "m1" }, "tok");
 
     expect(deleteMany).toHaveBeenCalledWith({ where: { token: "tok", memberId: "m1" } });
+  });
+
+  it("skips a member whose permission was revoked, even though their role has it", async () => {
+    const { service, push } = build([
+      { token: "kept", role: StaffRole.STAFF },
+      { token: "revoked", role: StaffRole.STAFF, revoked: ["orders:view"] },
+    ]);
+
+    await service.notifyBranch(target, "orders:view", message);
+
+    expect(push.send).toHaveBeenCalledWith(["kept"], message);
   });
 });

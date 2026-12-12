@@ -59,6 +59,7 @@ export class SignInStaffUsecase {
         memberId: membership.id,
         restaurantId: membership.restaurantId,
         role: membership.role,
+        permissions: membership.permissions,
         branchId: scope.active.id,
         branches: toAuthBranches(scope),
         memberships: memberships.map(member => ({

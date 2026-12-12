@@ -1,4 +1,5 @@
 import { StaffRole } from "@prisma/client";
+import type { Permission } from "../auth/permissions";
 
 /**
  * What a verified staff access token carries. Restaurant scope lives in the
@@ -13,6 +14,8 @@ export interface AuthEntity {
   memberId: string;
   restaurantId: string;
   role: StaffRole;
+  /** Resolved per request by AuthGuard (custom role + overrides); absent means the base role's list. Never trusted from the token. */
+  permissions?: Permission[];
   /** The branch this session is currently working in. Every branch-scoped query filters on it. */
   branchId: string;
   /** Branches this member may switch to; `"all"` for an OWNER, who reaches every branch. */

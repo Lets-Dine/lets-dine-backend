@@ -38,6 +38,7 @@ export class FetchAuthProfileUsecase {
       memberId: current.id,
       restaurantId: current.restaurantId,
       role: current.role,
+      permissions: current.permissions,
       branchId: authEntity.branchId,
       branches: branches.map(({ id, name, slug, isDefault }) => ({ id, name, slug, isDefault })),
       memberships: memberships.map(member => ({

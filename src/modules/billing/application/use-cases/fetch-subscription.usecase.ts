@@ -20,7 +20,7 @@ export class FetchSubscriptionUsecase {
     const subscription = await this.subscriptionRepository.findDetailByRestaurantId(authEntity.restaurantId);
     if (!subscription) throw new NotFoundException(BILLING_ERROR_MESSAGES.SUBSCRIPTION_NOT_FOUND);
 
-    const view = toSubscriptionView(subscription, { showPrices: can(authEntity.role, "billing:manage") });
+    const view = toSubscriptionView(subscription, { showPrices: can(authEntity, "billing:manage") });
     const restaurant = await this.prisma.restaurant.findUnique({ where: { id: authEntity.restaurantId }, select: { slug: true } });
     return { ...view, ...(restaurant && { referralCode: restaurant.slug }) };
   }

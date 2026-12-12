@@ -132,33 +132,33 @@ model PaymentItem {
 /// One collection against a sale: a split bill is several of these, a credit sale starts with none
 /// and gains one per later settlement. The cash book reads money in from here, never from `Payment.total`.
 model PaymentTender {
-  id             String        @id @default(uuid()) @map("id") @db.Uuid
-  restaurantId   String        @map("restaurant_id") @db.Uuid
-  branchId       String        @map("branch_id") @db.Uuid
-  paymentId      String        @map("payment_id") @db.Uuid
-  amount         Int           @map("amount")
-  method         PaymentMethod @map("method")
+  id                    String        @id @default(uuid()) @map("id") @db.Uuid
+  restaurantId          String        @map("restaurant_id") @db.Uuid
+  branchId              String        @map("branch_id") @db.Uuid
+  paymentId             String        @map("payment_id") @db.Uuid
+  amount                Int           @map("amount")
+  method                PaymentMethod @map("method")
   /// The configured method this collection was taken with. Null for a legacy collection taken by `method` alone.
-  paymentMethodConfigId String? @map("payment_method_config_id") @db.Uuid
+  paymentMethodConfigId String?       @map("payment_method_config_id") @db.Uuid
   /// The method's name, kept when the method is deleted so the collection still says how it was taken.
-  methodName     String?       @map("method_name")
+  methodName            String?       @map("method_name")
   /// The account the money landed in. Set on every new collection.
-  accountId      String?       @map("account_id") @db.Uuid
-  status         TenderStatus  @default(SUCCEEDED) @map("status")
+  accountId             String?       @map("account_id") @db.Uuid
+  status                TenderStatus  @default(SUCCEEDED) @map("status")
   /// Receipt / wallet / gateway reference.
-  reference      String        @default("") @map("reference")
+  reference             String        @default("") @map("reference")
   /// Retry key, unique per restaurant: a replayed request finds this row instead of collecting twice.
-  idempotencyKey String?       @map("idempotency_key")
-  paidAt         DateTime      @default(now()) @map("paid_at")
-  createdAt      DateTime      @default(now()) @map("created_at")
-  createdBy      String?       @map("created_by") @db.Uuid
-  createdByName  String?       @map("created_by_name")
+  idempotencyKey        String?       @map("idempotency_key")
+  paidAt                DateTime      @default(now()) @map("paid_at")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  createdBy             String?       @map("created_by") @db.Uuid
+  createdByName         String?       @map("created_by_name")
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  restaurant   Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch       Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  payment      Payment              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   methodConfig PaymentMethodConfig? @relation(fields: [paymentMethodConfigId], references: [id], onDelete: SetNull)
-  account    MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  account      MoneyAccount?        @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([restaurantId, idempotencyKey])
   @@index([paymentId])
@@ -170,35 +170,35 @@ model PaymentTender {
 
 /// Money handed back against a sale. Its cash-book outflow is the `Expense` row carrying this id.
 model PaymentRefund {
-  id               String        @id @default(uuid()) @map("id") @db.Uuid
-  restaurantId     String        @map("restaurant_id") @db.Uuid
-  branchId         String        @map("branch_id") @db.Uuid
-  paymentId        String        @map("payment_id") @db.Uuid
+  id                    String        @id @default(uuid()) @map("id") @db.Uuid
+  restaurantId          String        @map("restaurant_id") @db.Uuid
+  branchId              String        @map("branch_id") @db.Uuid
+  paymentId             String        @map("payment_id") @db.Uuid
   /// The collection being reversed, when the refund is tied to one.
-  tenderId         String?       @map("tender_id") @db.Uuid
-  amount           Int           @map("amount")
-  method           PaymentMethod @map("method")
+  tenderId              String?       @map("tender_id") @db.Uuid
+  amount                Int           @map("amount")
+  method                PaymentMethod @map("method")
   /// The configured method and the account the money left from. Null on refunds from before accounts existed.
-  paymentMethodConfigId String? @map("payment_method_config_id") @db.Uuid
+  paymentMethodConfigId String?       @map("payment_method_config_id") @db.Uuid
   /// The method's name, kept when the method is deleted so the refund still says how it was paid out.
-  methodName       String?       @map("method_name")
-  accountId        String?       @map("account_id") @db.Uuid
-  reason           String        @default("") @map("reason")
-  idempotencyKey   String?       @map("idempotency_key")
-  createdAt        DateTime      @default(now()) @map("created_at")
-  createdBy        String?       @map("created_by") @db.Uuid
-  createdByName    String?       @map("created_by_name")
+  methodName            String?       @map("method_name")
+  accountId             String?       @map("account_id") @db.Uuid
+  reason                String        @default("") @map("reason")
+  idempotencyKey        String?       @map("idempotency_key")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  createdBy             String?       @map("created_by") @db.Uuid
+  createdByName         String?       @map("created_by_name")
   /// Every refund is an IRD credit note against the original invoice, numbered in its own series. Null on refunds from before this.
-  fiscalYear       String?       @map("fiscal_year")
-  creditNoteNumber Int?          @map("credit_note_number")
+  fiscalYear            String?       @map("fiscal_year")
+  creditNoteNumber      Int?          @map("credit_note_number")
   /// The VAT inside `amount`, so the sales-return register balances against the original invoice's VAT.
-  taxReversed      Int           @default(0) @map("tax_reversed")
+  taxReversed           Int           @default(0) @map("tax_reversed")
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  restaurant   Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch       Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  payment      Payment              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   methodConfig PaymentMethodConfig? @relation(fields: [paymentMethodConfigId], references: [id], onDelete: SetNull)
-  account    MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  account      MoneyAccount?        @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([restaurantId, idempotencyKey])
   @@unique([restaurantId, fiscalYear, creditNoteNumber])

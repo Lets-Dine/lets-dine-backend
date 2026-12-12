@@ -70,7 +70,7 @@ export class CompletePaymentUsecase {
     // A discount, or a bill that is not what was ordered, is a manager's call. Somebody without that right can still get it
     // through with a manager's PIN, checked here and not inside the transaction so that a refused attempt is recorded and
     // counted even though the payment is refused.
-    const mayOverride = can(authEntity.role, "payments:discount");
+    const mayOverride = can(authEntity, "payments:discount");
     // Only asked of the manager when something here needs it, so a PIN is never tested for a payment that needed none.
     const approver =
       !mayOverride && dto.approval && (await this.mightNeedApproval(dto, session, authEntity))
@@ -417,7 +417,7 @@ export class CompletePaymentUsecase {
       allBilled: boolean;
     }[];
   }> {
-    if (!can(authEntity.role, "payments:split")) throw new ForbiddenException(PAYMENT_ERROR_MESSAGES.SPLIT_NOT_ALLOWED);
+    if (!can(authEntity, "payments:split")) throw new ForbiddenException(PAYMENT_ERROR_MESSAGES.SPLIT_NOT_ALLOWED);
     if (!session.tableId) throw new ConflictException(PAYMENT_ERROR_MESSAGES.SPLIT_TABLE_ONLY);
     const [orders, billedRows] = await Promise.all([
       this.orderRepository.findBySessionId(session.id, authEntity.restaurantId, session.branchId),

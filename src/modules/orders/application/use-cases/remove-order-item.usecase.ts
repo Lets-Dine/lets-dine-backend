@@ -42,7 +42,7 @@ export class RemoveOrderItemUsecase {
 
       // Taking food off an order once the kitchen has started it, or off a finished one, is a bill correction, and a manager's:
       // anyone else removing it would also be shrinking what the till later checks a payment against.
-      if ((item.status !== OrderItemStatus.PENDING || order.status === OrderStatus.COMPLETED) && !can(authEntity.role, "orders:cancel")) {
+      if ((item.status !== OrderItemStatus.PENDING || order.status === OrderStatus.COMPLETED) && !can(authEntity, "orders:cancel")) {
         throw new ForbiddenException(ORDER_ERROR_MESSAGES.REMOVE_NOT_ALLOWED);
       }
 

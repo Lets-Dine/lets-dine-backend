@@ -12,5 +12,9 @@ export const STAFF_MEMBER_ERROR_MESSAGES = {
     key: "STAFF_MEMBER_SHARED_ACCOUNT",
     message: "This person also works at another restaurant, so only they can change their name, phone or photo",
   },
+  OWNER_ONLY: { key: "STAFF_MEMBER_OWNER_ONLY", message: "Only an owner can make someone an owner or change an owner" },
+  BEYOND_ACTOR: { key: "STAFF_MEMBER_BEYOND_ACTOR", message: "You can only give permissions you hold yourself" },
+  OWNER_NOT_CUSTOMISABLE: { key: "STAFF_MEMBER_OWNER_NOT_CUSTOMISABLE", message: "An owner always has every permission" },
+  ROLE_NOT_FOUND: { key: "STAFF_MEMBER_ROLE_NOT_FOUND", message: "That role does not exist" },
   LAST_OWNER: { key: "STAFF_MEMBER_LAST_OWNER", message: "A restaurant must keep at least one active owner" },
 };

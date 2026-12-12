@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { AuditAction, StaffRole } from "@prisma/client";
 import { AUTH_ERROR_MESSAGES } from "../../../../common/constants";
-import { BadRequestException, ConflictException } from "../../../../common/exceptions";
+import { permissionsBeyond, ROLE_GRANTS } from "../../../../common/auth/permissions";
+import { BadRequestException, ConflictException, ForbiddenException } from "../../../../common/exceptions";
 import { AuthEntity } from "../../../../common/interfaces";
 import { BranchRepository } from "../../../branches/domain/repositories/branch.repository";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
@@ -29,6 +30,13 @@ export class CreateStaffMemberUsecase {
   ) {}
 
   async execute(dto: CreateStaffMemberInput, authEntity: AuthEntity): Promise<IStaffMember> {
+    if (dto.role === StaffRole.OWNER && authEntity.role !== StaffRole.OWNER) {
+      throw new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.OWNER_ONLY);
+    }
+
+    // Whoever adds someone cannot start them above their own permissions.
+    if (permissionsBeyond(authEntity, ROLE_GRANTS[dto.role]).length) throw new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.BEYOND_ACTOR);
+
     const existingUser = await this.userRepository.findByEmail(dto.email);
 
     if (existingUser) {

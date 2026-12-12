@@ -22,7 +22,7 @@ export class SetApprovalPinUsecase {
   ) {}
 
   async execute(dto: SetApprovalPinInput, authEntity: AuthEntity): Promise<void> {
-    if (!can(authEntity.role, "payments:discount")) throw new ForbiddenException(AUTH_ERROR_MESSAGES.APPROVAL_PIN_NOT_FOR_ROLE);
+    if (!can(authEntity, "payments:discount")) throw new ForbiddenException(AUTH_ERROR_MESSAGES.APPROVAL_PIN_NOT_FOR_ROLE);
 
     const user = await this.userRepository.findByEmail(authEntity.email);
     if (!user || user.id !== authEntity.sub || !user.isActive) throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCOUNT_INACTIVE);

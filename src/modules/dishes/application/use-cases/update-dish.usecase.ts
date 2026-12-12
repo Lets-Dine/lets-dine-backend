@@ -27,7 +27,7 @@ export class UpdateDishUsecase {
     }
 
     // §50 — changing a price is a separate permission from editing the dish.
-    if (dto.price !== undefined && dto.price !== existing.price && !can(authEntity.role, "menu:price")) {
+    if (dto.price !== undefined && dto.price !== existing.price && !can(authEntity, "menu:price")) {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.FORBIDDEN);
     }
 

@@ -5,6 +5,7 @@ import { Request } from "express";
 import { AUTH_ERROR_MESSAGES } from "../../constants/auth-error-message";
 import { UnauthorizedException } from "../../exceptions";
 import { AuthEntity } from "../../interfaces/auth-entity.interface";
+import { applyLiveAccess } from "../live-access";
 import { ALLOW_WHEN_SUSPENDED_KEY, StaffAccessPolicy, StaffMembershipPolicy } from "../staff-access.policy";
 
 /**
@@ -41,7 +42,7 @@ export class AuthGuard implements CanActivate {
     }
 
     // Outside the try above on purpose: its exceptions must reach the caller as themselves, not become "invalid token".
-    if (this.staffMembershipPolicy) await this.staffMembershipPolicy.assertIsActiveMember(authEntity);
+    await applyLiveAccess(authEntity, this.staffMembershipPolicy);
 
     if (this.staffAccessPolicy) {
       const allowedWhenSuspended = this.reflector.getAllAndOverride<boolean>(ALLOW_WHEN_SUSPENDED_KEY, [

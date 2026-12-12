@@ -57,9 +57,9 @@ model Dish {
   variants    DishVariant[]
   recipeLines RecipeLine[]
   /// Set on a COMBO: what it bundles.
-  comboItems  ComboItem[] @relation("ComboParent")
+  comboItems  ComboItem[]   @relation("ComboParent")
   /// Set on a component: the combos it sits in.
-  inCombos    ComboItem[] @relation("ComboComponent")
+  inCombos    ComboItem[]   @relation("ComboComponent")
 
   @@unique([branchId, slug])
   @@index([restaurantId, categoryId])

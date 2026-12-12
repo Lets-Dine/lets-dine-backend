@@ -11,12 +11,13 @@ import { UserRepository } from "./domain/repositories/user.repository";
 import RestaurantMemberRepositoryImpl from "./infrastructure/repositories/restaurant-member.repository.impl";
 import UserRepositoryImpl from "./infrastructure/repositories/user.repository.impl";
 import { StaffMemberController } from "./interfaces/http/staff-member.controller";
+import { CustomRolesModule } from "../custom-roles/custom-roles.module";
 import { BillingModule } from "../billing/billing.module";
 
 // Global because AuthGuard, used by nearly every module, asks StaffMembershipPolicy whether the token's membership is still live.
 @Global()
 @Module({
-  imports: [AuditLogsModule, BranchesModule, BillingModule],
+  imports: [AuditLogsModule, BranchesModule, BillingModule, CustomRolesModule],
   controllers: [StaffMemberController],
   providers: [
     CreateStaffMemberUsecase,

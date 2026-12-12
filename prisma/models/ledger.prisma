@@ -91,8 +91,8 @@ model CashClose {
   closedBy        String?  @map("closed_by") @db.Uuid
   closedByName    String?  @map("closed_by_name")
 
-  restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branch     Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  restaurant Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
   accounts   CashCloseAccount[]
 
   @@index([branchId, closedAt])
@@ -103,14 +103,14 @@ model CashClose {
 /// One account's count inside a cash-up. An account with no row here has no counted balance yet: until it is counted, the
 /// cash book shows only its movements. Closes made before accounts were counted per row keep only the drawer and bank fields above.
 model CashCloseAccount {
-  id          String   @id @default(uuid()) @map("id") @db.Uuid
-  cashCloseId String   @map("cash_close_id") @db.Uuid
-  accountId   String   @map("account_id") @db.Uuid
+  id          String @id @default(uuid()) @map("id") @db.Uuid
+  cashCloseId String @map("cash_close_id") @db.Uuid
+  accountId   String @map("account_id") @db.Uuid
   /// What the account should hold at the close: its previous counted balance plus the movements since.
-  expected    Int      @map("expected")
-  counted     Int      @map("counted")
+  expected    Int    @map("expected")
+  counted     Int    @map("counted")
   /// counted − expected: negative means the account is short.
-  variance    Int      @map("variance")
+  variance    Int    @map("variance")
 
   cashClose CashClose    @relation(fields: [cashCloseId], references: [id], onDelete: Cascade)
   account   MoneyAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)

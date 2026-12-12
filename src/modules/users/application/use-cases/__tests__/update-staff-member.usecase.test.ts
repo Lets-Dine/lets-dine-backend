@@ -8,6 +8,7 @@ import { STAFF_MEMBER_ERROR_MESSAGES } from "../../../domain/constants";
 import { IStaffMember } from "../../../domain/interfaces/restaurant-member.interface";
 import { BranchRepository } from "../../../../branches/domain/repositories/branch.repository";
 import { RestaurantMemberRepository } from "../../../domain/repositories/restaurant-member.repository";
+import { CustomRoleRepository } from "../../../../custom-roles/domain/repositories/custom-role.repository";
 import { UserRepository } from "../../../domain/repositories/user.repository";
 import { PrismaTransaction } from "../../../../../common/prisma";
 import { UpdateStaffMemberUsecase } from "../update-staff-member.usecase";
@@ -27,6 +28,10 @@ function buildMember(overrides: Partial<IStaffMember> = {}): IStaffMember {
     avatarUrl: null,
     hasApprovalPin: false,
     branchIds: ["branch-a"],
+    customRoleId: null,
+    customRoleName: null,
+    grantedPermissions: [],
+    revokedPermissions: [],
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -40,6 +45,7 @@ describe("UpdateStaffMemberUsecase", () => {
   let auditLogService: jest.Mocked<AuditLogService>;
   let branchRepository: jest.Mocked<BranchRepository>;
   let entitlementService: jest.Mocked<EntitlementService>;
+  let customRoleRepository: jest.Mocked<CustomRoleRepository>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -60,6 +66,7 @@ describe("UpdateStaffMemberUsecase", () => {
         { provide: AuditLogService, useValue: { record: jest.fn() } },
         { provide: EntitlementService, useValue: { assertCanCreate: jest.fn().mockResolvedValue(undefined) } },
         { provide: BranchRepository, useValue: { findActiveByIds: jest.fn() } },
+        { provide: CustomRoleRepository, useValue: { findById: jest.fn() } },
       ],
     }).compile();
 
@@ -69,6 +76,7 @@ describe("UpdateStaffMemberUsecase", () => {
     auditLogService = module.get(AuditLogService);
     branchRepository = module.get(BranchRepository);
     entitlementService = module.get(EntitlementService);
+    customRoleRepository = module.get(CustomRoleRepository);
   });
 
   describe("execute", () => {
@@ -264,6 +272,125 @@ describe("UpdateStaffMemberUsecase", () => {
 
         await expect(usecase.execute(member.id, { phone: "9812345678" }, authUser)).rejects.toThrow(ConflictException);
       });
+    });
+  });
+
+  describe("custom roles and overrides", () => {
+    const manager = buildAuthEntity({ role: StaffRole.MANAGER, permissions: ["settings:edit", "menu:edit"] });
+
+    beforeEach(() => {
+      restaurantMemberRepository.findById.mockResolvedValue(buildMember());
+      restaurantMemberRepository.update.mockResolvedValue(buildMember());
+    });
+
+    it("should let a non-owner not make anyone an owner", async () => {
+      // Act & Assert
+      await expect(usecase.execute("member-1", { role: StaffRole.OWNER }, manager)).rejects.toThrow(
+        new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.OWNER_ONLY)
+      );
+    });
+
+    it("should refuse to grant a permission the editor does not hold", async () => {
+      // Act & Assert
+      await expect(usecase.execute("member-1", { grantedPermissions: ["ledger:reopen"] }, manager)).rejects.toThrow(
+        new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.BEYOND_ACTOR)
+      );
+    });
+
+    it("should refuse a role from another restaurant", async () => {
+      // Arrange
+      customRoleRepository.findById.mockResolvedValue({
+        id: "r1",
+        restaurantId: "other",
+        name: "X",
+        permissions: [],
+        memberCount: 0,
+      } as any);
+
+      // Act & Assert
+      await expect(usecase.execute("member-1", { customRoleId: "r1" }, authUser)).rejects.toThrow(
+        new NotFoundException(STAFF_MEMBER_ERROR_MESSAGES.ROLE_NOT_FOUND)
+      );
+    });
+
+    it("should refuse overrides on an owner", async () => {
+      // Arrange
+      restaurantMemberRepository.findById.mockResolvedValue(buildMember({ role: StaffRole.OWNER }));
+
+      // Act & Assert
+      await expect(usecase.execute("member-1", { revokedPermissions: ["menu:edit"] }, authUser)).rejects.toThrow(
+        new BadRequestException(STAFF_MEMBER_ERROR_MESSAGES.OWNER_NOT_CUSTOMISABLE)
+      );
+    });
+
+    it("should save a grant the editor holds", async () => {
+      // Act
+      await usecase.execute("member-1", { grantedPermissions: ["menu:edit"] }, manager);
+
+      // Assert
+      expect(restaurantMemberRepository.update).toHaveBeenCalledWith(
+        "member-1",
+        expect.objectContaining({ grantedPermissions: ["menu:edit"] })
+      );
+    });
+
+    describe("escalation by delegated settings:edit", () => {
+      const delegate = buildAuthEntity({ role: StaffRole.STAFF, permissions: ["settings:edit", "orders:view"] });
+      const forbidden = new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.BEYOND_ACTOR);
+
+      it("should refuse promoting someone to a wider base role", async () => {
+        // Act & Assert
+        await expect(usecase.execute("member-1", { role: StaffRole.MANAGER }, delegate)).rejects.toThrow(forbidden);
+      });
+
+      it("should refuse removing a narrowing custom role", async () => {
+        // Arrange
+        restaurantMemberRepository.findById.mockResolvedValue(
+          buildMember({ role: StaffRole.MANAGER, customRoleId: "r1", permissions: ["orders:view"] })
+        );
+        customRoleRepository.findById.mockResolvedValue({
+          id: "r1",
+          restaurantId: authUser.restaurantId,
+          name: "N",
+          permissions: ["orders:view"],
+          memberCount: 1,
+        } as any);
+
+        // Act & Assert
+        await expect(usecase.execute("member-1", { customRoleId: null }, delegate)).rejects.toThrow(forbidden);
+      });
+
+      it("should refuse clearing revokes that were holding access back", async () => {
+        // Arrange
+        restaurantMemberRepository.findById.mockResolvedValue(
+          buildMember({ role: StaffRole.MANAGER, revokedPermissions: ["ledger:manage"], permissions: ["orders:view"] })
+        );
+
+        // Act & Assert
+        await expect(usecase.execute("member-1", { revokedPermissions: [] }, delegate)).rejects.toThrow(forbidden);
+      });
+
+      it("should refuse reactivating someone whose old access exceeds the editor's", async () => {
+        // Arrange
+        restaurantMemberRepository.findById.mockResolvedValue(buildMember({ role: StaffRole.MANAGER, isActive: false }));
+
+        // Act & Assert
+        await expect(usecase.execute("member-1", { isActive: true }, delegate)).rejects.toThrow(forbidden);
+      });
+    });
+
+    it("should clear overrides when someone is promoted to owner", async () => {
+      // Arrange
+      restaurantMemberRepository.findById.mockResolvedValue(buildMember({ grantedPermissions: ["menu:edit"], customRoleId: "r1" }));
+
+      // Act
+      await usecase.execute("member-1", { role: StaffRole.OWNER }, authUser);
+
+      // Assert
+      expect(restaurantMemberRepository.update).toHaveBeenCalledWith(
+        "member-1",
+        expect.objectContaining({ role: StaffRole.OWNER, customRoleId: null, grantedPermissions: [], revokedPermissions: [] })
+      );
     });
   });
 });

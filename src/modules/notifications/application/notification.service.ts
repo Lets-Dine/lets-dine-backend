@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { StaffRole } from "@prisma/client";
-import { can, StaffAccessPolicy } from "../../../common/auth";
+import { can, resolveMemberPermissions, StaffAccessPolicy } from "../../../common/auth";
 import { PrismaService } from "../../../common/prisma";
 import { PushMessage, PushService } from "./push.service";
 
@@ -57,9 +57,16 @@ export class NotificationService {
             OR: [{ role: StaffRole.OWNER }, { branches: { some: { branchId: target.branchId } } }],
           },
         },
-        select: { token: true, member: { select: { role: true } } },
+        select: {
+          token: true,
+          member: {
+            select: { role: true, grantedPermissions: true, revokedPermissions: true, customRole: { select: { permissions: true } } },
+          },
+        },
       });
-      const tokens = devices.filter(device => can(device.member.role, permission)).map(device => device.token);
+      const tokens = devices
+        .filter(device => can({ role: device.member.role, permissions: resolveMemberPermissions(device.member) }, permission))
+        .map(device => device.token);
       if (tokens.length === 0) return;
       // A suspended restaurant gets no live pass, so it gets no pushes either.
       await this.accessPolicy.assertCanAccess({ restaurantId: target.restaurantId, role: StaffRole.OWNER });

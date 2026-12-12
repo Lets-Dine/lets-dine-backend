@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
+import { StaffRole } from "@prisma/client";
 import { AUTH_ERROR_MESSAGES } from "../../../common/constants";
 import { UnauthorizedException } from "../../../common/exceptions";
-import { StaffMembershipPolicy } from "../../../common/auth";
+import { Permission, StaffMembershipPolicy } from "../../../common/auth";
 import { RestaurantMemberRepository } from "../domain/repositories/restaurant-member.repository";
 
 /** Users module's answer to "is this token's membership still live?". Asked by AuthGuard on every request. */
@@ -11,9 +12,9 @@ export class ActiveMembershipPolicy extends StaffMembershipPolicy {
     super();
   }
 
-  async assertIsActiveMember(subject: { memberId: string }): Promise<void> {
-    if (!(await this.restaurantMemberRepository.isActiveMember(subject.memberId))) {
-      throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCOUNT_INACTIVE);
-    }
+  async assertIsActiveMember(subject: { memberId: string }): Promise<{ role: StaffRole; permissions?: Permission[] }> {
+    const access = await this.restaurantMemberRepository.findActiveAccess(subject.memberId);
+    if (!access) throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCOUNT_INACTIVE);
+    return access;
   }
 }

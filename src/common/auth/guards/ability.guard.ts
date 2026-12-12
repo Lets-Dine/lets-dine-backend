@@ -17,7 +17,7 @@ export class AbilityGuard implements CanActivate {
     const { authEntity } = context.switchToHttp().getRequest<{ authEntity?: AuthEntity }>();
     if (!authEntity) throw new ForbiddenException(AUTH_ERROR_MESSAGES.FORBIDDEN);
 
-    const allowed = handlers.every(handler => handler(authEntity.role));
+    const allowed = handlers.every(handler => handler(authEntity));
     if (!allowed) throw new ForbiddenException(AUTH_ERROR_MESSAGES.FORBIDDEN);
 
     return true;

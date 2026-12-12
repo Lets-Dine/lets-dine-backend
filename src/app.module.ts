@@ -40,6 +40,7 @@ import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { TransactionsModule } from "./modules/transactions/transactions.module";
 import { TablesModule } from "./modules/tables/tables.module";
 import { UploadsModule } from "./modules/uploads/uploads.module";
+import { CustomRolesModule } from "./modules/custom-roles/custom-roles.module";
 import { UsersModule } from "./modules/users/users.module";
 import { AppController } from "./app.controller";
 
@@ -56,6 +57,7 @@ import { AppController } from "./app.controller";
     }),
     AuditLogsModule,
     UsersModule,
+    CustomRolesModule,
     AuthModule,
     RestaurantsModule,
     BillingModule,

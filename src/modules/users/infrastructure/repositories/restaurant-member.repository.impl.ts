@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma, StaffRole } from "@prisma/client";
+import { Permission, resolveMemberPermissions } from "../../../../common/auth/permissions";
 import { buildPaginationQuery } from "../../../../common/helpers";
 import { PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
@@ -13,7 +14,11 @@ import {
   RestaurantMemberRepository,
 } from "../../domain/repositories/restaurant-member.repository";
 
-const memberInclude = { user: true, branches: { select: { branchId: true } } } satisfies Prisma.RestaurantMemberInclude;
+const memberInclude = {
+  user: true,
+  customRole: { select: { id: true, name: true, permissions: true } },
+  branches: { select: { branchId: true } },
+} satisfies Prisma.RestaurantMemberInclude;
 
 type MemberWithUser = Prisma.RestaurantMemberGetPayload<{ include: typeof memberInclude }>;
 
@@ -50,13 +55,24 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
     return members.map(member => this.toStaffMember(member));
   }
 
-  async isActiveMember(id: string, options?: RestaurantMemberFetchOptions): Promise<boolean> {
+  async findActiveAccess(
+    id: string,
+    options?: RestaurantMemberFetchOptions
+  ): Promise<{ role: StaffRole; permissions?: Permission[] } | null> {
     const prisma = options?.tx ?? this.prisma;
     const member = await prisma.restaurantMember.findUnique({
       where: { id },
-      select: { isActive: true, user: { select: { isActive: true } } },
+      select: {
+        isActive: true,
+        role: true,
+        grantedPermissions: true,
+        revokedPermissions: true,
+        customRole: { select: { permissions: true } },
+        user: { select: { isActive: true } },
+      },
     });
-    return Boolean(member?.isActive && member.user.isActive);
+    if (!member?.isActive || !member.user.isActive) return null;
+    return { role: member.role, permissions: resolveMemberPermissions(member) };
   }
 
   async touchLastSignIn(id: string, at: Date): Promise<void> {
@@ -136,6 +152,11 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
       avatarUrl: member.user.avatarUrl,
       hasApprovalPin: Boolean(member.user.approvalPinHash),
       branchIds: member.branches.map(branch => branch.branchId),
+      customRoleId: member.customRoleId,
+      customRoleName: member.customRole?.name ?? null,
+      grantedPermissions: member.grantedPermissions as Permission[],
+      revokedPermissions: member.revokedPermissions as Permission[],
+      permissions: resolveMemberPermissions(member),
       createdAt: member.createdAt,
       updatedAt: member.updatedAt,
     };

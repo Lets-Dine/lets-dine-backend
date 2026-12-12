@@ -60,7 +60,7 @@ export class SettleDeliveryOrderUsecase {
 
     const run = await this.deliveryRepository.findDeliveredAssignment(scope, orderId);
     const payFee = dto.payFee && run !== null && run.courierFee > 0;
-    if (payFee && !can(authEntity.role, "ledger:manage")) throw new ForbiddenException(DELIVERY_ERROR_MESSAGES.FEE_NEEDS_MANAGER);
+    if (payFee && !can(authEntity, "ledger:manage")) throw new ForbiddenException(DELIVERY_ERROR_MESSAGES.FEE_NEEDS_MANAGER);
 
     const courier = run ? (run.riderName ?? run.partnerName ?? "the courier") : null;
 
@@ -69,7 +69,9 @@ export class SettleDeliveryOrderUsecase {
 
     const updated = await this.deliveryRepository.$transaction(async tx => {
       // The method the customer paid with at the door, when one was picked: it decides the method and the account the money lands in.
-      const route = chosen ? await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: chosen, accountId: run?.paymentAccountId }, { tx }) : null;
+      const route = chosen
+        ? await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: chosen, accountId: run?.paymentAccountId }, { tx })
+        : null;
       // Cash when it was taken at the door or there is no courier to say otherwise; card when it was paid up front.
       const method = route?.method ?? (paidUpFront ? PaymentMethod.CARD : PaymentMethod.CASH);
       // Only what the courier actually handed over is paid. A short hand-over leaves the rest owed by the customer, the

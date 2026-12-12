@@ -7,13 +7,18 @@ import { BranchRepository } from "../../../branches/domain/repositories/branch.r
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
 import { EntitlementService } from "../../../billing/application/entitlement.service";
 import { STAFF_MEMBER_ERROR_MESSAGES } from "../../domain/constants";
+import { permissionsBeyond, resolveMemberPermissions, ROLE_GRANTS } from "../../../../common/auth/permissions";
+import { CustomRoleRepository } from "../../../custom-roles/domain/repositories/custom-role.repository";
 import { IStaffMember } from "../../domain/interfaces/restaurant-member.interface";
 import { RestaurantMemberRepository } from "../../domain/repositories/restaurant-member.repository";
 import { UserRepository } from "../../domain/repositories/user.repository";
 import { UpdateStaffMemberInput } from "../../interfaces/http/validations/update-staff-member.validation";
 
 /** The part of an edit that changes what somebody may do, as opposed to who they are. */
-type AccessChange = Pick<UpdateStaffMemberInput, "role" | "isActive" | "branchIds">;
+type AccessChange = Pick<
+  UpdateStaffMemberInput,
+  "role" | "isActive" | "branchIds" | "customRoleId" | "grantedPermissions" | "revokedPermissions"
+>;
 
 @Injectable()
 export class UpdateStaffMemberUsecase {
@@ -22,7 +27,8 @@ export class UpdateStaffMemberUsecase {
     private readonly userRepository: UserRepository,
     private readonly auditLogService: AuditLogService,
     private readonly branchRepository: BranchRepository,
-    private readonly entitlementService: EntitlementService
+    private readonly entitlementService: EntitlementService,
+    private readonly customRoleRepository: CustomRoleRepository
   ) {}
 
   async execute(id: string, dto: UpdateStaffMemberInput, authEntity: AuthEntity): Promise<IStaffMember> {
@@ -38,6 +44,8 @@ export class UpdateStaffMemberUsecase {
     const editsDetails = Object.values(details).some(value => value !== undefined);
     if (editsDetails) await this.guardDetails(member, phone);
 
+    this.guardOwnership(member, access, authEntity);
+    await this.guardEscalation(member, access, authEntity);
     await this.guardLastOwner(member, access);
 
     // Reactivating somebody takes a seat again, so it is held to the plan like adding a new one.
@@ -46,6 +54,9 @@ export class UpdateStaffMemberUsecase {
     }
 
     const branchIds = await this.resolveBranchIds(member, access, authEntity);
+    // An owner holds everything, so a promotion must not leave old overrides to spring back if they are demoted later.
+    const saved =
+      access.role === StaffRole.OWNER ? { ...access, customRoleId: null, grantedPermissions: [], revokedPermissions: [] } : access;
     const updated = editsDetails
       ? // One transaction, so a half-saved edit (new name, old role) cannot be left behind.
         await this.userRepository.$transaction(async tx => {
@@ -60,10 +71,10 @@ export class UpdateStaffMemberUsecase {
           );
           const changesAccess = Object.values(access).some(value => value !== undefined);
           return changesAccess
-            ? this.restaurantMemberRepository.update(id, { ...access, branchIds }, tx)
+            ? this.restaurantMemberRepository.update(id, { ...saved, branchIds }, tx)
             : ((await this.restaurantMemberRepository.findById(id, { tx })) ?? member);
         })
-      : await this.restaurantMemberRepository.update(id, { ...access, branchIds });
+      : await this.restaurantMemberRepository.update(id, { ...saved, branchIds });
 
     if (branchIds && !sameIds(branchIds, member.branchIds)) {
       await this.auditLogService.record(
@@ -123,6 +134,45 @@ export class UpdateStaffMemberUsecase {
     const valid = await this.branchRepository.findActiveByIds(authEntity.restaurantId, requested);
     if (valid.length !== requested.length) throw new BadRequestException(STAFF_MEMBER_ERROR_MESSAGES.INVALID_BRANCHES);
     return requested;
+  }
+
+  /** Handing out or touching ownership is an owner's call: settings:edit can be delegated, ownership cannot. */
+  private guardOwnership(member: IStaffMember, dto: AccessChange, authEntity: AuthEntity): void {
+    if (authEntity.role === StaffRole.OWNER) return;
+    if (member.role === StaffRole.OWNER || dto.role === StaffRole.OWNER)
+      throw new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.OWNER_ONLY);
+  }
+
+  /**
+   * The one escalation rule: whatever an edit adds to a person's effective permissions (a higher base role, a custom role, grants,
+   * cleared revokes, or reactivation restoring old ones) the editor must hold themselves. Compared before and after, so no single
+   * field can be used to sneak access in. Never on an owner, who always holds everything.
+   */
+  private async guardEscalation(member: IStaffMember, dto: AccessChange, authEntity: AuthEntity): Promise<void> {
+    const touches = dto.customRoleId !== undefined || dto.grantedPermissions !== undefined || dto.revokedPermissions !== undefined;
+    const newRole = dto.role ?? member.role;
+    if (touches && newRole === StaffRole.OWNER) throw new BadRequestException(STAFF_MEMBER_ERROR_MESSAGES.OWNER_NOT_CUSTOMISABLE);
+
+    const customRoleId = dto.customRoleId !== undefined ? dto.customRoleId : member.customRoleId;
+    let customRole: { permissions: string[] } | null = null;
+    // An owner holds everything whatever an old role said, so there is nothing to look up.
+    if (customRoleId && newRole !== StaffRole.OWNER) {
+      const role = await this.customRoleRepository.findById(customRoleId);
+      if (!role || role.restaurantId !== authEntity.restaurantId) throw new NotFoundException(STAFF_MEMBER_ERROR_MESSAGES.ROLE_NOT_FOUND);
+      customRole = role;
+    }
+
+    const after =
+      resolveMemberPermissions({
+        role: newRole,
+        customRole,
+        grantedPermissions: dto.grantedPermissions ?? member.grantedPermissions,
+        revokedPermissions: dto.revokedPermissions ?? member.revokedPermissions,
+      }) ?? ROLE_GRANTS[newRole];
+    // An inactive member holds nothing today, so reactivating adds everything they would get back.
+    const before = member.isActive ? (member.permissions ?? ROLE_GRANTS[member.role]) : [];
+    const added = after.filter(permission => !before.includes(permission));
+    if (permissionsBeyond(authEntity, added).length) throw new ForbiddenException(STAFF_MEMBER_ERROR_MESSAGES.BEYOND_ACTOR);
   }
 
   /** A restaurant with no active owner has nobody who can change its settings. */

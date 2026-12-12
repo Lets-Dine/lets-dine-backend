@@ -1,4 +1,5 @@
 import { StaffRole } from "@prisma/client";
+import type { Permission } from "../../../../common/auth/permissions";
 
 export interface IAuthMembership {
   memberId: string;
@@ -25,6 +26,8 @@ export interface IAuthProfile {
   memberId: string;
   restaurantId: string;
   role: StaffRole;
+  /** Resolved permissions (custom role + overrides); absent means the base role's list. */
+  permissions?: Permission[];
   /** The branch this session is working in. */
   branchId: string;
   /** Branches this person may switch to, so the dashboard can render a branch picker. */
