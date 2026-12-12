@@ -366,6 +366,42 @@ describe("AddOrderItemUsecase", () => {
       expect(changes).toEqual({ create: [], updateQuantity: [{ id: "item-1", quantity: 2 }], deleteIds: [] });
     });
 
+    it("should keep a note on the line and not merge units whose notes differ", async () => {
+      // Arrange — one PENDING Momo with no note; the next unit asks for "no onion".
+      const order = {
+        id: "order-1",
+        reference: "#1001",
+        sessionId: openSession.id,
+        status: OrderStatus.PENDING,
+        items: [
+          {
+            id: "item-1",
+            dishId: "dish-1",
+            dishNameSnapshot: "Momo",
+            imageUrlSnapshot: null,
+            unitPrice: large.price,
+            quantity: 1,
+            notes: "",
+            status: OrderItemStatus.PENDING,
+            variantId: large.id,
+            addOns: [],
+          },
+        ],
+      };
+      orderRepository.findLatestByTableId.mockResolvedValue(order as any);
+      orderRepository.syncItems.mockResolvedValue({ id: "order-1" } as any);
+      dishVariantRepository.findByDishId.mockResolvedValue([large] as any);
+
+      // Act
+      await usecase.execute("table-1", { dishId: "dish-1", addOnIds: [], variantId: large.id, note: "no onion" }, authUser);
+
+      // Assert — a fresh line carrying the note; the plain line is untouched.
+      const [, changes] = orderRepository.syncItems.mock.calls[0];
+      expect(changes.updateQuantity).toEqual([]);
+      expect(changes.create).toHaveLength(1);
+      expect(changes.create[0]).toMatchObject({ notes: "no onion" });
+    });
+
     it("should price the line from the selected variant instead of the dish price", async () => {
       // Arrange
       const order = { id: "order-1", reference: "#1001", sessionId: openSession.id, status: OrderStatus.PENDING, items: [] };

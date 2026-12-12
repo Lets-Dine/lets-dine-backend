@@ -34,6 +34,8 @@ const ORDER_INCLUDE = {
   // The linked repeat customer, if any — lets a ticket say who it is for, not just where it goes.
   customer: { select: { name: true, phone: true } },
   reviews: { select: { dishId: true } },
+  // Whether the visit it belongs to has been closed — a table order left unpaid then can only be billed on its own.
+  session: { select: { endedAt: true } },
 } satisfies Prisma.OrderInclude;
 
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
@@ -174,10 +176,12 @@ class OrderRepositoryImpl implements OrderRepository {
         f.name            AS "floorName",
         c.name            AS "customerName",
         c.phone           AS "customerPhone",
+        (s.ended_at IS NOT NULL) AS "sessionEnded",
         COALESCE(items.rows, '[]'::json)             AS items,
         COALESCE(reviews.dish_ids, ARRAY[]::uuid[])  AS "reviewedDishIds"
       FROM orders o
       LEFT JOIN customers c ON c.id = o.customer_id
+      JOIN dining_sessions s ON s.id = o.session_id
       -- LEFT, not JOIN — a delivery order's table_id is null and would
       -- otherwise be dropped from the result entirely.
       LEFT JOIN dining_tables t ON t.id = o.table_id
@@ -355,7 +359,7 @@ class OrderRepositoryImpl implements OrderRepository {
   }
 
   private toOrder(order: OrderRow): IOrderWithItems {
-    const { table, floor, customer, reviews, items, ...rest } = order;
+    const { table, floor, customer, reviews, session, items, ...rest } = order;
 
     return {
       ...rest,
@@ -366,6 +370,7 @@ class OrderRepositoryImpl implements OrderRepository {
       customerName: customer?.name ?? null,
       customerPhone: customer?.phone ?? null,
       reviewedDishIds: [...new Set(reviews.map(review => review.dishId))],
+      sessionEnded: session.endedAt !== null,
     };
   }
 }

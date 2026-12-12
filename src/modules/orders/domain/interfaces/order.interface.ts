@@ -92,4 +92,6 @@ export interface IOrderWithItems extends IOrder {
   /** Floor orders only — the floor's own name (e.g. "3rd Floor"), joined in through `floorId` at read time; not a stored column itself. */
   floorName: string | null;
   reviewedDishIds: string[];
+  /** The visit this order belongs to has ended. A table order still unpaid then is billed on its own, never as the table's tab. */
+  sessionEnded: boolean;
 }

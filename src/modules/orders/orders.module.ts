@@ -39,6 +39,7 @@ import { FetchSessionOrdersUsecase } from "./application/use-cases/fetch-session
 import { RemoveOrderItemUsecase } from "./application/use-cases/remove-order-item.usecase";
 import { DeliverOrderUsecase } from "./application/use-cases/deliver-order.usecase";
 import { SettleTableUsecase } from "./application/use-cases/settle-table.usecase";
+import { UpdateOrderCustomerUsecase } from "./application/use-cases/update-order-customer.usecase";
 import { UpdateOrderStatusUsecase } from "./application/use-cases/update-order-status.usecase";
 import { PrintJobRepository } from "./domain/repositories/print-job.repository";
 import PrintJobRepositoryImpl from "./infrastructure/repositories/print-job.repository.impl";
@@ -83,6 +84,7 @@ import { BillingModule } from "../billing/billing.module";
     FetchOrderByIdUsecase,
     FetchOrdersBySessionUsecase,
     UpdateOrderStatusUsecase,
+    UpdateOrderCustomerUsecase,
     CancelOrderUsecase,
     AddOrderItemUsecase,
     RemoveOrderItemUsecase,

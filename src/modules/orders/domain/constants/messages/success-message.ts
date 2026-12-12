@@ -2,6 +2,7 @@ export const ORDER_SUCCESS_MESSAGES = {
   ORDER_CREATED: { key: "ORDER_CREATED", message: "Order placed successfully" },
   ORDER_FETCHED: { key: "ORDER_FETCHED", message: "Order fetched successfully" },
   ORDERS_FETCHED: { key: "ORDERS_FETCHED", message: "Orders fetched successfully" },
+  ORDER_CUSTOMER_UPDATED: { key: "ORDER_CUSTOMER_UPDATED", message: "Order customer updated successfully" },
   ORDER_STATUS_UPDATED: { key: "ORDER_STATUS_UPDATED", message: "Order status updated successfully" },
   FAILED_PRINTS_RETRIED: { key: "ORDER_FAILED_PRINTS_RETRIED", message: "Failed kitchen slips queued to print again" },
   TICKETS_REPRINTED: { key: "ORDER_TICKETS_REPRINTED", message: "Kitchen tickets sent to the printer again" },

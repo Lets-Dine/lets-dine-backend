@@ -1,5 +1,9 @@
 export const ORDER_ERROR_MESSAGES = {
   NOT_FOUND: { key: "ORDER_NOT_FOUND", message: "Order not found" },
+  CUSTOMER_LOCKED: {
+    key: "ORDER_CUSTOMER_LOCKED",
+    message: "The customer can only be changed on a dine-in or pick-up order that is still open and not yet billed",
+  },
   PRINT_JOB_NOT_FOUND: { key: "ORDER_PRINT_JOB_NOT_FOUND", message: "Print job not found" },
   REMOVE_NOT_ALLOWED: {
     key: "ORDER_REMOVE_NOT_ALLOWED",

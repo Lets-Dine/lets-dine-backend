@@ -56,6 +56,7 @@ export interface IOrderTotalsUpdate {
 
 export interface IOrderUpdate extends Partial<IOrderTotalsUpdate> {
   status?: OrderStatus;
+  customerId?: string | null;
   cancelReason?: string | null;
   acceptedAt?: Date | null;
   cancelledAt?: Date | null;

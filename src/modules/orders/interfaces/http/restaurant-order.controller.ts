@@ -8,6 +8,7 @@ import { AdvanceOrderItemStatusDto } from "../../application/dto/advance-order-i
 import { CancelOrderDto } from "../../application/dto/cancel-order.dto";
 import { CreateStaffOrderDto } from "../../application/dto/create-staff-order.dto";
 import { FetchOrdersDto } from "../../application/dto/fetch-orders.dto";
+import { UpdateOrderCustomerDto } from "../../application/dto/update-order-customer.dto";
 import { UpdateOrderStatusDto } from "../../application/dto/update-order-status.dto";
 import { AddOrderItemUsecase } from "../../application/use-cases/add-order-item.usecase";
 import { AdvanceOrderItemStatusUsecase } from "../../application/use-cases/advance-order-item-status.usecase";
@@ -21,6 +22,7 @@ import { ReprintKitchenTicketsUsecase } from "../../application/use-cases/reprin
 import { RemoveOrderItemUsecase } from "../../application/use-cases/remove-order-item.usecase";
 import { DeliverOrderUsecase } from "../../application/use-cases/deliver-order.usecase";
 import { SettleTableUsecase } from "../../application/use-cases/settle-table.usecase";
+import { UpdateOrderCustomerUsecase } from "../../application/use-cases/update-order-customer.usecase";
 import { UpdateOrderStatusUsecase } from "../../application/use-cases/update-order-status.usecase";
 import { ORDER_SUCCESS_MESSAGES } from "../../domain/constants";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
@@ -32,6 +34,7 @@ export class RestaurantOrderController {
     private readonly fetchOrderByIdUsecase: FetchOrderByIdUsecase,
     private readonly fetchOrdersBySessionUsecase: FetchOrdersBySessionUsecase,
     private readonly updateOrderStatusUsecase: UpdateOrderStatusUsecase,
+    private readonly updateOrderCustomerUsecase: UpdateOrderCustomerUsecase,
     private readonly cancelOrderUsecase: CancelOrderUsecase,
     private readonly addOrderItemUsecase: AddOrderItemUsecase,
     private readonly removeOrderItemUsecase: RemoveOrderItemUsecase,
@@ -139,6 +142,19 @@ export class RestaurantOrderController {
   ): Promise<IHttpResponse<IOrderWithItems>> {
     const order = await this.updateOrderStatusUsecase.execute(id, dto, authEntity);
     return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_STATUS_UPDATED);
+  }
+
+  /** Adds, replaces or (with `null`) clears who an open dine-in or pick-up order is for; a table's whole visit follows. */
+  @Patch("/:id/customer")
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async updateCustomer(
+    @Param("id", ParseUuidPipe) id: string,
+    @Body() dto: UpdateOrderCustomerDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems>> {
+    const order = await this.updateOrderCustomerUsecase.execute(id, dto, authEntity);
+    return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_CUSTOMER_UPDATED);
   }
 
   @Post("/:id/reprint-ticket")

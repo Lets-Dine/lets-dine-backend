@@ -168,7 +168,7 @@ export class AddOrderItemUsecase {
                 imageUrlSnapshot: dish.imageUrl,
                 unitPrice,
                 quantity: 1,
-                notes: "",
+                notes: dto.note ?? "",
                 variantId,
                 variantNameSnapshot,
                 variantPriceSnapshot,
@@ -201,6 +201,8 @@ export class AddOrderItemUsecase {
           // A unit added under a different price (an offer started or ended) is its own line, never averaged into the old one.
           item.unitPrice === unitPrice &&
           item.status === OrderItemStatus.PENDING &&
+          // Same dish, different instruction ("no onion") is a different line.
+          item.notes === (dto.note ?? "") &&
           // A combo whose parts changed since the line was added is a different line.
           JSON.stringify(item.comboSnapshot ?? null) === JSON.stringify(comboSnapshot ?? null) &&
           sameAddOnSet(item.addOns, dto.addOnIds)
@@ -223,7 +225,7 @@ export class AddOrderItemUsecase {
                   imageUrlSnapshot: dish.imageUrl,
                   unitPrice,
                   quantity: 1,
-                  notes: "",
+                  notes: dto.note ?? "",
                   variantId,
                   variantNameSnapshot,
                   variantPriceSnapshot,

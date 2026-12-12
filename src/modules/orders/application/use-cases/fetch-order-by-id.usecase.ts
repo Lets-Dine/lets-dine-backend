@@ -8,8 +8,13 @@ import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticke
 import { PrintJobRepository } from "../../domain/repositories/print-job.repository";
 import { OrderRepository } from "../../domain/repositories/order.repository";
 
-/** What the order page shows of a ticket: who it went to and how far it got — not its lines. */
-export type IOrderKitchenTicket = Pick<IKitchenTicket, "id" | "station" | "number" | "createdAt" | "acknowledgedAt" | "printedAt"> & { readyAt: Date | null; /** Why a printing PC could not print its slip; null if it never failed. */ printError: string | null };
+/** What the order page shows of a ticket: who it went to, how far it got, and which order lines it carried (so dishes can sit under their ticket). */
+export type IOrderKitchenTicket = Pick<IKitchenTicket, "id" | "station" | "number" | "createdAt" | "acknowledgedAt" | "printedAt"> & {
+  readyAt: Date | null;
+  /** Why a printing PC could not print its slip; null if it never failed. */
+  printError: string | null;
+  lines: { orderItemId: string | null; qtyDelta: number }[];
+};
 
 @Injectable()
 export class FetchOrderByIdUsecase {
@@ -29,7 +34,7 @@ export class FetchOrderByIdUsecase {
     const printErrors = new Map(failures.flatMap(f => f.ticketIds.map(ticketId => [ticketId, f.lastError] as const)));
     return {
       ...order,
-      kitchenTickets: tickets.map(({ id, station, number, createdAt, acknowledgedAt, readyAt, printedAt }) => ({
+      kitchenTickets: tickets.map(({ id, station, number, createdAt, acknowledgedAt, readyAt, printedAt, lines }) => ({
         id,
         station,
         number,
@@ -38,6 +43,7 @@ export class FetchOrderByIdUsecase {
         readyAt: readyAt ?? null,
         printedAt,
         printError: printErrors.get(id) ?? null,
+        lines: lines.map(({ orderItemId, qtyDelta }) => ({ orderItemId, qtyDelta })),
       })),
     };
   }

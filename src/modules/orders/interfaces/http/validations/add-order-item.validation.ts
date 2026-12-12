@@ -9,6 +9,8 @@ export const addOrderItemSchema = z.object({
     .array(z.object({ slot: z.number().int().min(0).max(11), dishId: z.string().uuid() }))
     .max(12)
     .optional(),
+  /** For the kitchen, e.g. "no onion". A unit with a different note is its own line, never merged into another. */
+  note: z.string().trim().max(280).optional(),
   /** The regular this table was seated for; used only when this item opens the visit's first order. */
   customerId: z.string().uuid().optional(),
 });
