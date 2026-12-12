@@ -1,6 +1,8 @@
 import { Test } from "@nestjs/testing";
 import { NotFoundException } from "../../../../../common/exceptions";
 import { buildAuthEntity } from "../../../../../common/testing";
+import { KitchenTicketRepository } from "../../../domain/repositories/kitchen-ticket.repository";
+import { PrintJobRepository } from "../../../domain/repositories/print-job.repository";
 import { OrderRepository } from "../../../domain/repositories/order.repository";
 import { FetchAllOrdersUsecase } from "../fetch-all-orders.usecase";
 import { FetchOrderByIdUsecase } from "../fetch-order-by-id.usecase";
@@ -17,6 +19,8 @@ describe("order use cases — branch scoping", () => {
       providers: [
         FetchOrderByIdUsecase,
         FetchAllOrdersUsecase,
+        { provide: KitchenTicketRepository, useValue: { findByOrder: jest.fn().mockResolvedValue([]) } },
+        { provide: PrintJobRepository, useValue: { findFailedByOrder: jest.fn().mockResolvedValue([]) } },
         { provide: OrderRepository, useValue: { findById: jest.fn(), fetchAll: jest.fn() } },
       ],
     }).compile();

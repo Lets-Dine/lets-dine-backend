@@ -18,6 +18,11 @@ export interface IPrintJobRow {
   ticketIds: string[];
 }
 
+export interface IPrintJobFailure {
+  ticketIds: string[];
+  lastError: string;
+}
+
 export abstract class PrintJobRepository {
   abstract createMany(jobs: IPrintJobCreate[], options?: { tx?: PrismaTransaction }): Promise<void>;
   abstract findRowById(id: string, options?: { tx?: PrismaTransaction }): Promise<IPrintJobRow | null>;
@@ -27,6 +32,10 @@ export abstract class PrintJobRepository {
   abstract claim(id: string, claimant: string, now: Date, staleBefore: Date, options?: { tx?: PrismaTransaction }): Promise<boolean>;
   /** Ticket ids that have a slip still waiting on an active printer, so the front of house can warn about them. */
   abstract findPendingTicketIds(branchId: string, since: Date, options?: { tx?: PrismaTransaction }): Promise<string[]>;
+  /** Jobs for this order that a printing PC tried and could not finish — still unprinted, with the reason. */
+  abstract findFailedByOrder(orderId: string, options?: { tx?: PrismaTransaction }): Promise<IPrintJobFailure[]>;
+  /** Clears the failure and puts every failed job of this order back in the queue as new; returns the tickets they carry. */
+  abstract retryFailedByOrder(orderId: string, now: Date, options?: { tx?: PrismaTransaction }): Promise<string[]>;
   abstract complete(id: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<void>;
   /** Releases the claim — but only if `claimant` still holds it, so a slow PC can't undo another's live print. */
   abstract fail(id: string, claimant: string, error: string, options?: { tx?: PrismaTransaction }): Promise<void>;

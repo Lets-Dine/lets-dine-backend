@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
 import { IPrintJob } from "../../domain/interfaces/print-job.interface";
-import { IPrintJobCreate, IPrintJobRow, PrintJobRepository } from "../../domain/repositories/print-job.repository";
+import { IPrintJobCreate, IPrintJobFailure, IPrintJobRow, PrintJobRepository } from "../../domain/repositories/print-job.repository";
 import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticket.repository";
 
 @Injectable()
@@ -61,6 +61,23 @@ class PrintJobRepositoryImpl implements PrintJobRepository {
       select: { ticketIds: true },
     });
     return [...new Set(rows.flatMap(row => row.ticketIds))];
+  }
+
+  async findFailedByOrder(orderId: string, options?: { tx?: PrismaTransaction }): Promise<IPrintJobFailure[]> {
+    const jobs = await (options?.tx ?? this.prisma).printJob.findMany({
+      where: { orderId, printedAt: null, lastError: { not: null } },
+      select: { ticketIds: true, lastError: true },
+    });
+    return jobs.map(job => ({ ticketIds: job.ticketIds, lastError: job.lastError as string }));
+  }
+
+  async retryFailedByOrder(orderId: string, now: Date, options?: { tx?: PrismaTransaction }): Promise<string[]> {
+    const prisma = options?.tx ?? this.prisma;
+    const where = { orderId, printedAt: null, lastError: { not: null } };
+    const jobs = await prisma.printJob.findMany({ where, select: { ticketIds: true } });
+    // `createdAt` moves up so a job older than the pending window is not left out of the queue.
+    await prisma.printJob.updateMany({ where, data: { lastError: null, attempts: 0, claimedAt: null, claimedBy: null, createdAt: now } });
+    return jobs.flatMap(job => job.ticketIds);
   }
 
   async fail(id: string, claimant: string, error: string, options?: { tx?: PrismaTransaction }): Promise<void> {

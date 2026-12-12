@@ -14,8 +14,9 @@ import { AdvanceOrderItemStatusUsecase } from "../../application/use-cases/advan
 import { CancelOrderUsecase } from "../../application/use-cases/cancel-order.usecase";
 import { CreateStaffOrderUsecase } from "../../application/use-cases/create-staff-order.usecase";
 import { FetchAllOrdersUsecase } from "../../application/use-cases/fetch-all-orders.usecase";
-import { FetchOrderByIdUsecase } from "../../application/use-cases/fetch-order-by-id.usecase";
+import { FetchOrderByIdUsecase, IOrderKitchenTicket } from "../../application/use-cases/fetch-order-by-id.usecase";
 import { FetchOrdersBySessionUsecase } from "../../application/use-cases/fetch-orders-by-session.usecase";
+import { RetryFailedPrintJobsUsecase } from "../../application/use-cases/print-jobs.usecases";
 import { ReprintKitchenTicketsUsecase } from "../../application/use-cases/reprint-kitchen-tickets.usecase";
 import { RemoveOrderItemUsecase } from "../../application/use-cases/remove-order-item.usecase";
 import { DeliverOrderUsecase } from "../../application/use-cases/deliver-order.usecase";
@@ -38,7 +39,8 @@ export class RestaurantOrderController {
     private readonly settleTableUsecase: SettleTableUsecase,
     private readonly deliverOrderUsecase: DeliverOrderUsecase,
     private readonly createStaffOrderUsecase: CreateStaffOrderUsecase,
-    private readonly reprintKitchenTicketsUsecase: ReprintKitchenTicketsUsecase
+    private readonly reprintKitchenTicketsUsecase: ReprintKitchenTicketsUsecase,
+    private readonly retryFailedPrintJobsUsecase: RetryFailedPrintJobsUsecase
   ) {}
 
   /** Staff placing an order at the till — for a table (seating it if needed), a floor, or a delivery. */
@@ -119,7 +121,10 @@ export class RestaurantOrderController {
   @Get("/:id")
   @UseGuards(AuthGuard, AbilityGuard)
   @CheckPolicies(checkPermissionRules([["orders:view"]]))
-  async fetchById(@Param("id", ParseUuidPipe) id: string, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IOrderWithItems>> {
+  async fetchById(
+    @Param("id", ParseUuidPipe) id: string,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems & { kitchenTickets: IOrderKitchenTicket[] }>> {
     const order = await this.fetchOrderByIdUsecase.execute(id, authEntity);
     return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_FETCHED);
   }
@@ -145,6 +150,17 @@ export class RestaurantOrderController {
     @AuthUser() authEntity: AuthEntity
   ): Promise<IHttpResponse<{ jobs: number }>> {
     return buildHttpResponse(await this.reprintKitchenTicketsUsecase.execute(id, authEntity), ORDER_SUCCESS_MESSAGES.TICKETS_REPRINTED);
+  }
+
+  @Post("/:id/retry-failed-prints")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async retryFailedPrints(
+    @Param("id", ParseUuidPipe) id: string,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<{ jobs: number }>> {
+    return buildHttpResponse(await this.retryFailedPrintJobsUsecase.execute(id, authEntity), ORDER_SUCCESS_MESSAGES.FAILED_PRINTS_RETRIED);
   }
 
   @Post("/:id/cancel")

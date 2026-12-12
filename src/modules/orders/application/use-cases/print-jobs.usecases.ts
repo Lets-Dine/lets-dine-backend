@@ -1,10 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { NotFoundException } from "../../../../common/exceptions";
-import { AuthEntity } from "../../../../common/interfaces";
+import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
 import { IPrintJob } from "../../domain/interfaces/print-job.interface";
 import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticket.repository";
+import { OrderRepository } from "../../domain/repositories/order.repository";
 import { IPrintJobRow, PrintJobRepository } from "../../domain/repositories/print-job.repository";
 import { KITCHEN_TICKET_UPDATED } from "../kitchen-ticket.service";
 
@@ -69,5 +70,25 @@ export class FailPrintJobUsecase {
   async execute(id: string, claimant: string, error: string, authEntity: AuthEntity): Promise<void> {
     await ownJob(this.jobs, id, authEntity);
     await this.jobs.fail(id, claimant, error);
+  }
+}
+
+/** "Resend" on a ticket whose slip would not print: the failed jobs go back in the queue and the printing PC is woken. */
+@Injectable()
+export class RetryFailedPrintJobsUsecase {
+  constructor(
+    private readonly orderRepository: OrderRepository,
+    private readonly jobs: PrintJobRepository,
+    private readonly ticketRepository: KitchenTicketRepository,
+    private readonly eventEmitter: EventEmitter2
+  ) {}
+
+  async execute(orderId: string, authEntity: AuthEntity): Promise<{ jobs: number }> {
+    const order = await this.orderRepository.findById(orderId);
+    if (!order || !isInActiveBranch(authEntity, order)) throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
+
+    const ticketIds = await this.jobs.retryFailedByOrder(orderId, new Date());
+    for (const ticket of await this.ticketRepository.findManyByIds(ticketIds)) this.eventEmitter.emit(KITCHEN_TICKET_UPDATED, ticket);
+    return { jobs: ticketIds.length };
   }
 }

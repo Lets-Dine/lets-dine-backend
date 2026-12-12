@@ -19,6 +19,7 @@ import {
   CompletePrintJobUsecase,
   FailPrintJobUsecase,
   FetchPendingPrintJobsUsecase,
+  RetryFailedPrintJobsUsecase,
 } from "./application/use-cases/print-jobs.usecases";
 import { ReprintKitchenTicketsUsecase } from "./application/use-cases/reprint-kitchen-tickets.usecase";
 import { DismissKitchenTicketWarningUsecase } from "./application/use-cases/dismiss-kitchen-ticket-warning.usecase";
@@ -95,6 +96,7 @@ import { BillingModule } from "../billing/billing.module";
     FetchPendingPrintJobsUsecase,
     ClaimPrintJobUsecase,
     ReprintKitchenTicketsUsecase,
+    RetryFailedPrintJobsUsecase,
     CompletePrintJobUsecase,
     FailPrintJobUsecase,
     PrintJobRepositoryImpl,
