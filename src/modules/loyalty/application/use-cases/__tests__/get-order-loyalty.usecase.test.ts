@@ -17,10 +17,13 @@ const tableOrder = {
   paidAt: null,
 };
 
-function build(over: { order?: unknown; program?: unknown; given?: boolean } = {}) {
+function build(over: { order?: unknown; program?: unknown; given?: boolean; loyaltyEnabled?: boolean } = {}) {
   const repo = {
     findOrder: jest.fn().mockResolvedValue("order" in over ? over.order : tableOrder),
     findProgram: jest.fn().mockResolvedValue("program" in over ? over.program : program),
+    findCustomer: jest
+      .fn()
+      .mockResolvedValue({ id: "customer-1", name: "Test Customer", phone: "9800000000", loyaltyEnabled: over.loyaltyEnabled ?? true }),
     hasOrderEntry: jest.fn().mockResolvedValue(over.given ?? false),
     sumEarnedForOrder: jest.fn().mockResolvedValue(30),
     sumEarnedForSession: jest.fn().mockResolvedValue(45),

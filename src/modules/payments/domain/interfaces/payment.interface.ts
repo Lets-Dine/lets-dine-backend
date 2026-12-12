@@ -18,6 +18,12 @@ export interface IPaymentTender {
   paymentId: string;
   amount: number;
   method: PaymentMethod;
+  /** The configured payment method it was taken with; null for collections made before those existed. */
+  paymentMethodConfigId: string | null;
+  /** The method's name, kept after the method is deleted; null until then. */
+  methodName: string | null;
+  /** The money account it landed in; null for collections made before accounts existed. */
+  accountId: string | null;
   status: TenderStatus;
   reference: string;
   paidAt: Date;
@@ -30,6 +36,10 @@ export interface IPaymentRefund {
   tenderId: string | null;
   amount: number;
   method: PaymentMethod;
+  paymentMethodConfigId: string | null;
+  /** The method's name, kept after the method is deleted; null until then. */
+  methodName: string | null;
+  accountId: string | null;
   reason: string;
   createdAt: Date;
   createdByName: string | null;

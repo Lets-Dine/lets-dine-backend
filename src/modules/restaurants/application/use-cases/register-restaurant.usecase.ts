@@ -3,6 +3,7 @@ import { StaffRole } from "@prisma/client";
 import { ConflictException } from "../../../../common/exceptions";
 import { SubscriptionService } from "../../../billing/application/subscription.service";
 import { BranchRepository } from "../../../branches/domain/repositories/branch.repository";
+import { DefaultMoneyAccountsService } from "../../../money-accounts/application/default-money-accounts.service";
 import { IStaffMember } from "../../../users/domain/interfaces/restaurant-member.interface";
 import { RestaurantMemberRepository } from "../../../users/domain/repositories/restaurant-member.repository";
 import { UserRepository } from "../../../users/domain/repositories/user.repository";
@@ -31,7 +32,8 @@ export class RegisterRestaurantUsecase {
     private readonly userRepository: UserRepository,
     private readonly restaurantMemberRepository: RestaurantMemberRepository,
     private readonly branchRepository: BranchRepository,
-    private readonly subscriptionService: SubscriptionService
+    private readonly subscriptionService: SubscriptionService,
+    private readonly defaultMoneyAccounts: DefaultMoneyAccountsService
   ) {}
 
   async execute(dto: RegisterRestaurantInput): Promise<IRegisteredRestaurant> {
@@ -66,6 +68,7 @@ export class RegisterRestaurantUsecase {
         { tx, actorId: user.id }
       );
 
+      await this.defaultMoneyAccounts.ensureDefaults(restaurant.id, { tx });
       await this.subscriptionService.startTrial(restaurant.id, { tx });
 
       return { restaurant, owner: member };

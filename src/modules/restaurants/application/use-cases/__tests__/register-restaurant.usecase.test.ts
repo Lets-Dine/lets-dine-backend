@@ -4,6 +4,7 @@ import { SubscriptionService } from "../../../../billing/application/subscriptio
 import { ConflictException } from "../../../../../common/exceptions";
 import { PrismaTransaction } from "../../../../../common/prisma";
 import { BranchRepository } from "../../../../branches/domain/repositories/branch.repository";
+import { DefaultMoneyAccountsService } from "../../../../money-accounts/application/default-money-accounts.service";
 import { RestaurantMemberRepository } from "../../../../users/domain/repositories/restaurant-member.repository";
 import { UserRepository } from "../../../../users/domain/repositories/user.repository";
 import { RESTAURANT_ERROR_MESSAGES } from "../../../domain/constants";
@@ -51,6 +52,7 @@ describe("RegisterRestaurantUsecase", () => {
         { provide: RestaurantMemberRepository, useValue: { create: jest.fn() } },
         { provide: BranchRepository, useValue: { create: jest.fn() } },
         { provide: SubscriptionService, useValue: { startTrial: jest.fn().mockResolvedValue(undefined) } },
+        { provide: DefaultMoneyAccountsService, useValue: { ensureDefaults: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

@@ -8,6 +8,7 @@ export interface IPaymentCreate {
   supplier: string;
   amount: number;
   method: PaymentMethod;
+  accountId?: string | null;
   note: string;
   createdBy: string;
   createdByName: string;

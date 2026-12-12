@@ -44,6 +44,10 @@ export interface IPaymentCreate {
 export interface ITenderCreate {
   amount: number;
   method: PaymentMethod;
+  /** The configured payment method it was taken with, when one was chosen. */
+  paymentMethodConfigId?: string | null;
+  /** The money account it landed in. Always set by the money-accounts resolver. */
+  accountId?: string | null;
   reference?: string;
   idempotencyKey?: string | null;
 }
@@ -58,6 +62,9 @@ export interface IActor {
 export interface IRefundCreate {
   amount: number;
   method: PaymentMethod;
+  paymentMethodConfigId?: string | null;
+  /** The money account the refund is paid out of. */
+  accountId?: string | null;
   tenderId?: string | null;
   reason: string;
   idempotencyKey?: string | null;

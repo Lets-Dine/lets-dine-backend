@@ -87,6 +87,8 @@ model Restaurant {
   payments            Payment[]
   paymentTenders      PaymentTender[]
   paymentRefunds      PaymentRefund[]
+  moneyAccounts       MoneyAccount[]
+  paymentMethodConfigs PaymentMethodConfig[]
   invoiceCounters     InvoiceCounter[]
   expenses            Expense[]
   recurringExpenses   RecurringExpense[]

@@ -65,6 +65,7 @@ function build(over: { order?: unknown; run?: unknown } = {}) {
   const audit = { record: jest.fn() };
   const events = { emit: jest.fn() };
   const loyalty = { earnForPayment: jest.fn() };
+  const resolver = { resolve: jest.fn().mockResolvedValue({ method: "CASH", paymentMethodConfigId: "cfg-1", accountId: "acc-1" }) };
   const usecase = new SettleDeliveryOrderUsecase(
     deliveryRepo as unknown as DeliveryRepository,
     orderRepo as unknown as OrderRepository,
@@ -72,9 +73,10 @@ function build(over: { order?: unknown; run?: unknown } = {}) {
     ledger as unknown as LedgerRepository,
     audit as unknown as AuditLogService,
     events as never,
-    loyalty as unknown as LoyaltyService
+    loyalty as unknown as LoyaltyService,
+    resolver as never
   );
-  return { deliveryRepo, orderRepo, paymentRepo, ledger, audit, events, loyalty, usecase };
+  return { deliveryRepo, orderRepo, paymentRepo, ledger, audit, events, loyalty, resolver, usecase };
 }
 
 describe("SettleDeliveryOrderUsecase", () => {
@@ -302,6 +304,18 @@ describe("SettleDeliveryOrderUsecase", () => {
       // Assert
       expect(paymentRepo.addTender).not.toHaveBeenCalled();
       expect(paymentRepo.create).not.toHaveBeenCalled();
+    });
+
+    it("should pay the fee from the chosen account and book the door payment through the chosen method", async () => {
+      const { usecase, ledger, paymentRepo, resolver } = build({ run: { ...run, paymentMethodConfigId: "cfg-1" } });
+      resolver.resolve.mockResolvedValueOnce({ method: "CARD", paymentMethodConfigId: "cfg-1", accountId: "acc-qr" });
+      resolver.resolve.mockResolvedValueOnce({ method: "CARD", accountId: "acc-bank" });
+
+      await usecase.execute(order.id, { ...dto, feeMethod: "BANK", payFromAccountId: "acc-bank" }, authUser);
+
+      const booked = paymentRepo.create.mock.calls[0][0];
+      expect(booked.tenders).toEqual([{ method: "CARD", amount: 105000, paymentMethodConfigId: "cfg-1", accountId: "acc-qr" }]);
+      expect(ledger.createExpense).toHaveBeenCalledWith(expect.objectContaining({ accountId: "acc-bank" }), expect.anything());
     });
   });
 });

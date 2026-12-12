@@ -1,4 +1,4 @@
-import { ExpenseKind, PaymentMethod } from "@prisma/client";
+import { ExpenseKind, MoneyAccountType, PaymentMethod } from "@prisma/client";
 
 export interface IExpense {
   id: string;
@@ -18,6 +18,45 @@ export interface IExpense {
   paymentRefundId: string | null;
   /** Set when a recurring expense posted this row; its schedule owns it, so the cash book cannot delete it. */
   recurringExpenseId: string | null;
+  /** The account the money left or arrived in; null on rows written before accounts existed. */
+  accountId: string | null;
+  /** DEPOSIT / WITHDRAWAL only: the account the money arrived in. */
+  toAccountId: string | null;
+}
+
+/** A money account as the books see it: enough to tell which side of the drawer it sits on and which one is the default. */
+export interface IAccountRef {
+  id: string;
+  name: string;
+  type: MoneyAccountType;
+  isDefault: boolean;
+  openingBalance?: number;
+  archivedAt: Date | null;
+}
+
+/** An account's last counted balance, and when it was counted. */
+export interface IAccountBaseline {
+  counted: number;
+  closedAt: Date;
+}
+
+/** What one account took in and paid out over a period, by how the money moved. Minor units. */
+export interface IAccountFlow {
+  /** Sales collected into it, and non-sale income. */
+  receipts: number;
+  /** Expenses and refunds paid out of it. */
+  payments: number;
+  transfersIn: number;
+  transfersOut: number;
+}
+
+export interface ICashCloseAccountSummary {
+  accountId: string;
+  name: string;
+  type: MoneyAccountType;
+  expected: number;
+  counted: number;
+  variance: number;
 }
 
 export interface ICashClose {
@@ -44,6 +83,7 @@ export interface ICashClose {
   closedAt: Date;
   closedBy: string | null;
   closedByName: string | null;
+  accounts?: ICashCloseAccountSummary[];
 }
 
 /** Sales and expenses of one period, split by how the money moved. Minor units. */
@@ -98,6 +138,10 @@ export interface ILedgerEntry {
   sourceId: string | null;
   /** Receipt / wallet reference on a collection, if one was given. */
   reference: string;
+  /** How this line moved each configured account, keyed by accountId. */
+  accountDeltas?: Record<string, number>;
+  /** The configured account name for this line (or absent on opening/transfers). */
+  accountName?: string;
 }
 
 /** A settled payment reduced to what the tape shows. */
@@ -109,6 +153,7 @@ export interface ISaleLine {
   createdAt: Date;
   total: number;
   method: PaymentMethod;
+  accountId: string | null;
   /** Null for a delivery order. */
   tableName: string | null;
   items: { dishNameSnapshot: string; quantity: number }[];
@@ -125,5 +170,25 @@ export interface ICashBook {
   /** What a cash-up inside the window counted beyond what the books expected (variance, or an opening float being set). Zero when none fell inside. */
   adjustment: { cash: number; bank: number };
   closing: { cash: number; bank: number };
+  /** Every account of the branch, with its own balance. `opening`/`closing` are null until the account has been counted. */
+  accounts: ICashBookAccount[];
   entries: ILedgerEntry[];
+}
+
+/** One account's part of the cash book over the window. */
+export interface ICashBookAccount {
+  accountId: string;
+  name: string;
+  type: MoneyAccountType;
+  isDefault: boolean;
+  archived: boolean;
+  /** Null until the account has been counted: until then only its movements are known. */
+  opening: number | null;
+  receipts: number;
+  payments: number;
+  transfersIn: number;
+  transfersOut: number;
+  /** What a cash-up inside the window counted beyond what the movements explain. Null while uncounted. */
+  adjustment: number | null;
+  closing: number | null;
 }

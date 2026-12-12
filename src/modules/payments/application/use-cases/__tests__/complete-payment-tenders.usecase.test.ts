@@ -40,7 +40,10 @@ function build() {
     customerRepository as any,
     { verify: jest.fn() } as any,
     { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) } as any,
-    { consumeForItem: jest.fn() } as any
+    { consumeForItem: jest.fn() } as any,
+    {
+      resolve: jest.fn(async (input: any) => ({ method: input.method ?? "CASH", paymentMethodConfigId: null, accountId: "drawer" })),
+    } as any
   );
   return { usecase, paymentRepository };
 }

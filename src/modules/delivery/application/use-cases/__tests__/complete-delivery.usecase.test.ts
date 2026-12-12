@@ -20,7 +20,7 @@ describe("CompleteDeliveryUsecase", () => {
 
       // Assert
       expect(repo.findOpenAssignment).toHaveBeenCalledWith({ restaurantId: authUser.restaurantId, branchId: authUser.branchId }, ORDER_ID);
-      expect(repo.completeAssignment).toHaveBeenCalledWith("run-1", 90000, authUser.sub);
+      expect(repo.completeAssignment).toHaveBeenCalledWith("run-1", 90000, authUser.sub, undefined, undefined);
       expect(result).toMatchObject({ status: "DELIVERED" });
     });
 

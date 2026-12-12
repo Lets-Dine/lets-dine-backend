@@ -49,6 +49,7 @@ model Branch {
   paymentTenders      PaymentTender[]
   paymentRefunds      PaymentRefund[]
   expenses            Expense[]
+  moneyAccounts       MoneyAccount[]
   recurringExpenses   RecurringExpense[]
   cashCloses          CashClose[]
   deliveryPartners    DeliveryPartner[]

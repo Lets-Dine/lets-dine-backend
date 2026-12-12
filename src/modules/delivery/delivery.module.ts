@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
 import { LedgerModule } from "../ledger/ledger.module";
+import { MoneyAccountsModule } from "../money-accounts/money-accounts.module";
 import { LoyaltyModule } from "../loyalty/loyalty.module";
 import { OrdersModule } from "../orders/orders.module";
 import { PaymentsModule } from "../payments/payments.module";
@@ -24,7 +25,7 @@ import DeliveryRepositoryImpl from "./infrastructure/repositories/delivery.repos
 import { DeliveryController } from "./interfaces/http/delivery.controller";
 
 @Module({
-  imports: [AuditLogsModule, LedgerModule, LoyaltyModule, OrdersModule, PaymentsModule],
+  imports: [AuditLogsModule, LedgerModule, LoyaltyModule, MoneyAccountsModule, OrdersModule, PaymentsModule],
   controllers: [DeliveryController],
   providers: [
     GetDeliveryOverviewUsecase,

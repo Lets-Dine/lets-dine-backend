@@ -1,5 +1,6 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { DishDietaryType, PrismaClient, StaffRole } from "@prisma/client";
+import { DEFAULT_MONEY_ACCOUNTS, DEFAULT_PAYMENT_METHODS } from "../src/modules/money-accounts/domain/constants/defaults";
 
 const prisma = new PrismaClient();
 
@@ -182,6 +183,24 @@ async function seedDemoRestaurant(): Promise<void> {
       isDefault: true,
     },
   });
+
+  // The same starting accounts and payment methods a newly registered restaurant gets. Skipped once it has any.
+  if ((await prisma.moneyAccount.count({ where: { restaurantId: restaurant.id } })) === 0) {
+    const accountIds = new Map<string, string>();
+    for (const { name, type } of DEFAULT_MONEY_ACCOUNTS) {
+      const account = await prisma.moneyAccount.create({ data: { restaurantId: restaurant.id, name, type, isDefault: true } });
+      accountIds.set(name, account.id);
+    }
+    await prisma.paymentMethodConfig.createMany({
+      data: DEFAULT_PAYMENT_METHODS.map(({ name, kind, account, sortOrder }) => ({
+        restaurantId: restaurant.id,
+        name,
+        kind,
+        accountId: accountIds.get(account)!,
+        sortOrder,
+      })),
+    });
+  }
 
   if ((await prisma.branchHours.count({ where: { branchId: branch.id } })) === 0) {
     await prisma.branchHours.createMany({

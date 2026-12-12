@@ -37,15 +37,23 @@ model Expense {
   /// (the cursor has already moved past that date); unique so one due date is one outflow.
   recurringExpenseId   String?       @map("recurring_expense_id") @db.Uuid
   recurringDueOn       DateTime?     @map("recurring_due_on") @db.Date
+  /// The account the money left (EXPENSE, WITHDRAWAL) or arrived in (INCOME) — for DEPOSIT, the drawer it left. Null on rows
+  /// written before accounts existed: they read as the branch's default account for their method.
+  accountId            String?       @map("account_id") @db.Uuid
+  /// DEPOSIT / WITHDRAWAL only: the account the money arrived in. Set together with `accountId`, or both null.
+  toAccountId          String?       @map("to_account_id") @db.Uuid
 
   restaurant         Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   branch             Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
   deliverySettlement DeliverySettlement? @relation(fields: [deliverySettlementId], references: [id], onDelete: Restrict)
   recurringExpense   RecurringExpense?   @relation(fields: [recurringExpenseId], references: [id], onDelete: SetNull)
+  account            MoneyAccount?       @relation("ExpenseAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  toAccount          MoneyAccount?       @relation("ExpenseToAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
 
   @@unique([recurringExpenseId, recurringDueOn])
   @@index([branchId, createdAt])
   @@index([deliverySettlementId])
+  @@index([accountId])
   @@map("expenses")
   @@schema("public")
 }
@@ -83,11 +91,33 @@ model CashClose {
   closedBy        String?  @map("closed_by") @db.Uuid
   closedByName    String?  @map("closed_by_name")
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  accounts   CashCloseAccount[]
 
   @@index([branchId, closedAt])
   @@map("cash_closes")
+  @@schema("public")
+}
+
+/// One account's count inside a cash-up. An account with no row here has no counted balance yet: until it is counted, the
+/// cash book shows only its movements. Closes made before accounts were counted per row keep only the drawer and bank fields above.
+model CashCloseAccount {
+  id          String   @id @default(uuid()) @map("id") @db.Uuid
+  cashCloseId String   @map("cash_close_id") @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  /// What the account should hold at the close: its previous counted balance plus the movements since.
+  expected    Int      @map("expected")
+  counted     Int      @map("counted")
+  /// counted − expected: negative means the account is short.
+  variance    Int      @map("variance")
+
+  cashClose CashClose    @relation(fields: [cashCloseId], references: [id], onDelete: Cascade)
+  account   MoneyAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([cashCloseId, accountId])
+  @@index([accountId])
+  @@map("cash_close_accounts")
   @@schema("public")
 }
 

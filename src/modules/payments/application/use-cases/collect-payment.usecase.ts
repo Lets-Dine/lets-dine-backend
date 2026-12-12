@@ -8,6 +8,7 @@ import { isUniqueViolation } from "../../domain/utils/unique-violation.util";
 import { IPaymentWithItems } from "../../domain/interfaces/payment.interface";
 import { PaymentRepository } from "../../domain/repositories/payment.repository";
 import { CollectPaymentInput } from "../../interfaces/http/validations/collect-payment.validation";
+import { PaymentMethodResolver } from "../../../money-accounts/application/payment-method-resolver.service";
 
 /**
  * Takes money against a bill that is not fully paid — the second half of a split, or a credit sale being
@@ -18,7 +19,8 @@ import { CollectPaymentInput } from "../../interfaces/http/validations/collect-p
 export class CollectPaymentUsecase {
   constructor(
     private readonly paymentRepository: PaymentRepository,
-    private readonly auditLogService: AuditLogService
+    private readonly auditLogService: AuditLogService,
+    private readonly paymentMethodResolver: PaymentMethodResolver
   ) {}
 
   async execute(paymentId: string, dto: CollectPaymentInput, authEntity: AuthEntity): Promise<IPaymentWithItems> {
@@ -45,10 +47,21 @@ export class CollectPaymentUsecase {
         return existing;
       }
 
+      const route = await this.paymentMethodResolver.resolve(
+        { restaurantId, branchId, paymentMethodConfigId: dto.paymentMethodConfigId, method: dto.method, accountId: dto.accountId },
+        { tx }
+      );
       const tender = await this.paymentRepository.addTender(
         paymentId,
         { restaurantId, branchId, createdBy: authEntity.sub, createdByName: authEntity.name },
-        { amount: dto.amount, method: dto.method, reference: dto.reference, idempotencyKey: dto.idempotencyKey },
+        {
+          amount: dto.amount,
+          method: route.method,
+          paymentMethodConfigId: route.paymentMethodConfigId,
+          accountId: route.accountId,
+          reference: dto.reference,
+          idempotencyKey: dto.idempotencyKey,
+        },
         { tx }
       );
       if (!tender) throw new ConflictException(PAYMENT_ERROR_MESSAGES.OVER_OWED);
@@ -57,7 +70,7 @@ export class CollectPaymentUsecase {
         {
           action: AuditAction.payment_collected,
           subject: `Payment ${paymentId}`,
-          detail: `Collected ${dto.amount} ${existing.currency} via ${dto.method}`,
+          detail: `Collected ${dto.amount} ${existing.currency} via ${route.method}`,
         },
         authEntity,
         tx

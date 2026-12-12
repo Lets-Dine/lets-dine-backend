@@ -123,9 +123,9 @@ class LoyaltyRepositoryImpl implements LoyaltyRepository {
     const prisma = options?.tx ?? this.prisma;
     const link = await prisma.customerRestaurant.findUnique({
       where: { customerId_restaurantId: { customerId, restaurantId } },
-      select: { customer: { select: { id: true, name: true, phone: true } } },
+      select: { loyaltyEnabled: true, customer: { select: { id: true, name: true, phone: true } } },
     });
-    return link?.customer ?? null;
+    return link ? { ...link.customer, loyaltyEnabled: link.loyaltyEnabled } : null;
   }
 }
 

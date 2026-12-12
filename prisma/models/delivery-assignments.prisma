@@ -39,6 +39,10 @@ model DeliveryAssignment {
   cashToCollect Int                      @default(0) @map("cash_to_collect")
   /// What actually came back. Null until delivered; short cash is recorded, never refused.
   cashCollected Int?                     @map("cash_collected")
+  /// How the customer paid at the door, picked when the run is marked delivered. Null = cash (or paid up front).
+  paymentMethodConfigId String?          @map("payment_method_config_id") @db.Uuid
+  /// The account that payment went into, when the method lets it go to another account than its own.
+  paymentAccountId String?               @map("payment_account_id") @db.Uuid
   createdAt     DateTime                 @default(now()) @map("created_at")
   updatedAt     DateTime                 @updatedAt @map("updated_at")
   createdBy     String?                  @map("created_by") @db.Uuid

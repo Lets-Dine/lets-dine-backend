@@ -21,6 +21,8 @@ export class LoyaltyService {
     if (!payment.customerId) return 0;
     const program = await this.loyaltyRepository.findProgram(payment.restaurantId, { tx });
     if (!program?.enabled) return 0;
+    const customer = await this.loyaltyRepository.findCustomer(payment.restaurantId, payment.customerId, { tx });
+    if (customer?.loyaltyEnabled === false) return 0;
 
     const points = pointsFor(
       payment.subtotal,
@@ -56,6 +58,8 @@ export class LoyaltyService {
     if (!customerId) throw new BadRequestException(LOYALTY_ERROR_MESSAGES.REDEEM_NEEDS_CUSTOMER);
     const program = await this.loyaltyRepository.findProgram(restaurantId, { tx });
     if (!program?.enabled) throw new BadRequestException(LOYALTY_ERROR_MESSAGES.REDEEM_PROGRAM_OFF);
+    const customer = await this.loyaltyRepository.findCustomer(restaurantId, customerId, { tx });
+    if (customer?.loyaltyEnabled === false) throw new BadRequestException(LOYALTY_ERROR_MESSAGES.REDEEM_CUSTOMER_OFF);
 
     await this.loyaltyRepository.lockLedger(restaurantId, customerId, { tx });
     const balance = await this.loyaltyRepository.getBalance(restaurantId, customerId, { tx });
@@ -101,6 +105,8 @@ export class LoyaltyService {
     if (!order.customerId) return 0;
     const program = await this.loyaltyRepository.findProgram(order.restaurantId);
     if (!program?.enabled || program.reviewBonus <= 0) return 0;
+    const customer = await this.loyaltyRepository.findCustomer(order.restaurantId, order.customerId);
+    if (customer?.loyaltyEnabled === false) return 0;
 
     const customerId = order.customerId;
     return this.loyaltyRepository.$transaction(async tx => {

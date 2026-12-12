@@ -40,7 +40,8 @@ function build(over: Record<string, unknown> = {}) {
     usecase: new RecordSettlementUsecase(
       repo as unknown as DeliveryRepository,
       ledger as unknown as LedgerRepository,
-      audit as unknown as AuditLogService
+      audit as unknown as AuditLogService,
+      { resolve: jest.fn().mockResolvedValue({ accountId: "acc-1" }) } as never
     ),
   };
 }

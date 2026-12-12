@@ -27,6 +27,7 @@ export interface ILoyaltyCustomer {
   id: string;
   name: string;
   phone: string;
+  loyaltyEnabled: boolean;
 }
 
 export interface ICustomerLoyalty {

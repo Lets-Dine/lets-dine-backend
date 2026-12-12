@@ -18,6 +18,6 @@ export class CompleteDeliveryUsecase {
       orderId
     );
     if (!open) return null;
-    return this.deliveryRepository.completeAssignment(open.id, dto.cashCollected, authEntity.sub);
+    return this.deliveryRepository.completeAssignment(open.id, dto.cashCollected, authEntity.sub, dto.paymentMethodConfigId, dto.paymentAccountId);
   }
 }

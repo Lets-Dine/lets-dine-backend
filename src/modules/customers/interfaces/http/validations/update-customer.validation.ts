@@ -17,6 +17,7 @@ export const updateCustomerSchema = z
     tags: z.array(z.string().trim().min(1).max(40)).max(12),
     notes: z.string().trim().max(500),
     offersOk: z.boolean(),
+    loyaltyEnabled: z.boolean(),
   })
   .partial()
   .strict();

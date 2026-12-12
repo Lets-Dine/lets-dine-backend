@@ -130,7 +130,7 @@ export abstract class DeliveryRepository {
   ): Promise<IDeliveryAssignment | null>;
   abstract deleteOpenAssignments(scope: IDeliveryScope, orderId: string, options?: { tx?: PrismaTransaction }): Promise<void>;
   abstract createAssignment(data: IAssignmentCreate, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment>;
-  abstract completeAssignment(id: string, cashCollected: number, actorId: string): Promise<IDeliveryAssignment>;
+  abstract completeAssignment(id: string, cashCollected: number, actorId: string, paymentMethodConfigId?: string | null, paymentAccountId?: string | null): Promise<IDeliveryAssignment>;
 
   abstract sumAccount(
     scope: IDeliveryScope,

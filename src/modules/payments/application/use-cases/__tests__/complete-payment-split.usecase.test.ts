@@ -1,3 +1,4 @@
+import { PaymentMethodResolver } from "../../../../money-accounts/application/payment-method-resolver.service";
 import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
 import { Test } from "@nestjs/testing";
 import { StaffRole } from "@prisma/client";
@@ -65,7 +66,12 @@ describe("CompletePaymentUsecase — split by item", () => {
         { provide: AddOnRepository, useValue: { findManyByIds: jest.fn() } },
         {
           provide: OrderRepository,
-          useValue: { findById: jest.fn(), findBySessionId: jest.fn().mockResolvedValue([order]), update: jest.fn(), updateItemStatus: jest.fn() },
+          useValue: {
+            findById: jest.fn(),
+            findBySessionId: jest.fn().mockResolvedValue([order]),
+            update: jest.fn(),
+            updateItemStatus: jest.fn(),
+          },
         },
         { provide: RestaurantRepository, useValue: { findByIdForBranch: jest.fn().mockResolvedValue(restaurant) } },
         { provide: AuditLogService, useValue: { record: jest.fn() } },
@@ -78,6 +84,12 @@ describe("CompletePaymentUsecase — split by item", () => {
           useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
         },
         { provide: InventoryService, useValue: { consumeForItem: jest.fn() } },
+        {
+          provide: PaymentMethodResolver,
+          useValue: {
+            resolve: jest.fn(async (input: any) => ({ method: input.method, paymentMethodConfigId: null, accountId: "drawer" })),
+          },
+        },
       ],
     }).compile();
     usecase = module.get(CompletePaymentUsecase);
@@ -155,7 +167,17 @@ describe("CompletePaymentUsecase — split by item", () => {
         { ...line("tea", "Tea", 50, 1), variantId: null, status: "PREPARING" },
       ],
     };
-    const order2 = { id: "order-2", branchId: manager.branchId, status: "UNPAID", customerId: null, cancelledAt: null, orderType: "DINE_IN", paidAt: null, completedAt: null, items: [line("soup", "Soup", 150, 1)] };
+    const order2 = {
+      id: "order-2",
+      branchId: manager.branchId,
+      status: "UNPAID",
+      customerId: null,
+      cancelledAt: null,
+      orderType: "DINE_IN",
+      paidAt: null,
+      completedAt: null,
+      items: [line("soup", "Soup", 150, 1)],
+    };
     const orderRepo = (usecase as any).orderRepository as jest.Mocked<OrderRepository>;
     const inventoryService = (usecase as any).inventoryService as jest.Mocked<InventoryService>;
     orderRepo.findBySessionId.mockResolvedValue([order1 as any, order2 as any]);

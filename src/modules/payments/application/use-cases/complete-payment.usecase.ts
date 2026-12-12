@@ -26,8 +26,9 @@ import { PAYMENT_ERROR_MESSAGES } from "../../domain/constants";
 import { IPaymentWithItems } from "../../domain/interfaces/payment.interface";
 import { billDiffersFromOrder, claimOrderedPrices, IPricedBillLine, orderedPricePool } from "../../domain/utils/bill-lines.util";
 import { openingTenders } from "../../domain/utils/tender.util";
+import { PaymentMethodResolver } from "../../../money-accounts/application/payment-method-resolver.service";
 import { PaymentApprovalService } from "../payment-approval.service";
-import { IPaymentItemCreate, PaymentRepository } from "../../domain/repositories/payment.repository";
+import { IPaymentItemCreate, ITenderCreate, PaymentRepository } from "../../domain/repositories/payment.repository";
 import { CompletePaymentInput } from "../../interfaces/http/validations/complete-payment.validation";
 
 @Injectable()
@@ -47,7 +48,8 @@ export class CompletePaymentUsecase {
     private readonly customerRepository: CustomerRepository,
     private readonly approvalService: PaymentApprovalService,
     private readonly dishOffers: DishOffersService,
-    private readonly inventoryService: InventoryService
+    private readonly inventoryService: InventoryService,
+    private readonly paymentMethodResolver: PaymentMethodResolver
   ) {}
 
   async execute(dto: CompletePaymentInput, authEntity: AuthEntity): Promise<IPaymentWithItems> {
@@ -189,7 +191,31 @@ export class CompletePaymentUsecase {
 
       // The server decides what the bill is worth; the collections must fit inside it. A short bill is only
       // allowed as credit, and credit needs someone to owe it.
-      const opening = openingTenders(totals.total, dto.method ?? PaymentMethod.CASH, dto.tenders ?? (dto.credit ? [] : undefined));
+      // Each collection lands in a money account. A bill paid in full by one method is one collection of the whole total.
+      const lines = dto.tenders ?? (dto.credit || totals.total === 0 ? [] : [{ amount: totals.total }]);
+      const tenders: ITenderCreate[] = [];
+      for (const line of lines) {
+        // A line that names its own method or configured method stands alone; otherwise it takes the bill's.
+        const own = !!(line.method || line.paymentMethodConfigId);
+        const route = await this.paymentMethodResolver.resolve(
+          {
+            restaurantId: authEntity.restaurantId,
+            branchId: session.branchId,
+            paymentMethodConfigId: own ? line.paymentMethodConfigId : dto.paymentMethodConfigId,
+            method: own ? line.method : dto.method,
+            accountId: line.accountId ?? (own ? undefined : dto.accountId),
+          },
+          { tx }
+        );
+        tenders.push({
+          amount: line.amount,
+          reference: line.reference,
+          method: route.method,
+          paymentMethodConfigId: route.paymentMethodConfigId,
+          accountId: route.accountId,
+        });
+      }
+      const opening = openingTenders(totals.total, dto.method ?? PaymentMethod.CASH, tenders);
       if (opening.paidAmount > totals.total) throw new ConflictException(PAYMENT_ERROR_MESSAGES.TENDERS_EXCEED_TOTAL);
       if (opening.paidAmount < totals.total) {
         if (!dto.credit) throw new ConflictException(PAYMENT_ERROR_MESSAGES.TENDERS_BELOW_TOTAL);
@@ -255,8 +281,7 @@ export class CompletePaymentUsecase {
         // `endSession` below, which a floor order's "no shared bill" rule (§16b) must not trigger.
         const paidAt = new Date();
         // A pickup settles at the counter like a closed table: the food is handed over with the bill, so its unfinished lines are served here.
-        const items =
-          order.orderType === OrderType.PICKUP ? await this.serveUnfinishedItems(order, authEntity.sub, tx) : order.items;
+        const items = order.orderType === OrderType.PICKUP ? await this.serveUnfinishedItems(order, authEntity.sub, tx) : order.items;
         const status = deriveOrderStatus(items, order.cancelledAt, order.orderType, { paidAt });
         const updatedOrder = await this.orderRepository.update(
           order.id,
@@ -306,12 +331,7 @@ export class CompletePaymentUsecase {
       status: OrderItemStatus;
       comboSnapshot?: { dishId: string; quantity: number; variantId?: string | null; addOnIds?: string[] }[] | null;
     },
-  >(
-    order: { branchId: string; items: T[] },
-    actorId: string,
-    tx: PrismaTransaction,
-    fallbackItems: T[] = order.items
-  ) {
+  >(order: { branchId: string; items: T[] }, actorId: string, tx: PrismaTransaction, fallbackItems: T[] = order.items) {
     let items: { status: OrderItemStatus }[] = fallbackItems;
     for (const item of order.items) {
       if (item.status === OrderItemStatus.CANCELLED || item.status === OrderItemStatus.SERVED) continue;

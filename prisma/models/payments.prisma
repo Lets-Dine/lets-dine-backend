@@ -138,6 +138,12 @@ model PaymentTender {
   paymentId      String        @map("payment_id") @db.Uuid
   amount         Int           @map("amount")
   method         PaymentMethod @map("method")
+  /// The configured method this collection was taken with. Null for a legacy collection taken by `method` alone.
+  paymentMethodConfigId String? @map("payment_method_config_id") @db.Uuid
+  /// The method's name, kept when the method is deleted so the collection still says how it was taken.
+  methodName     String?       @map("method_name")
+  /// The account the money landed in. Set on every new collection.
+  accountId      String?       @map("account_id") @db.Uuid
   status         TenderStatus  @default(SUCCEEDED) @map("status")
   /// Receipt / wallet / gateway reference.
   reference      String        @default("") @map("reference")
@@ -151,10 +157,13 @@ model PaymentTender {
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  methodConfig PaymentMethodConfig? @relation(fields: [paymentMethodConfigId], references: [id], onDelete: SetNull)
+  account    MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([restaurantId, idempotencyKey])
   @@index([paymentId])
   @@index([branchId, paidAt])
+  @@index([accountId])
   @@map("payment_tenders")
   @@schema("public")
 }
@@ -169,6 +178,11 @@ model PaymentRefund {
   tenderId         String?       @map("tender_id") @db.Uuid
   amount           Int           @map("amount")
   method           PaymentMethod @map("method")
+  /// The configured method and the account the money left from. Null on refunds from before accounts existed.
+  paymentMethodConfigId String? @map("payment_method_config_id") @db.Uuid
+  /// The method's name, kept when the method is deleted so the refund still says how it was paid out.
+  methodName       String?       @map("method_name")
+  accountId        String?       @map("account_id") @db.Uuid
   reason           String        @default("") @map("reason")
   idempotencyKey   String?       @map("idempotency_key")
   createdAt        DateTime      @default(now()) @map("created_at")
@@ -183,6 +197,8 @@ model PaymentRefund {
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  methodConfig PaymentMethodConfig? @relation(fields: [paymentMethodConfigId], references: [id], onDelete: SetNull)
+  account    MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([restaurantId, idempotencyKey])
   @@unique([restaurantId, fiscalYear, creditNoteNumber])

@@ -34,6 +34,7 @@ export class RecordSupplierPaymentUsecase {
       supplier: name,
       amount: dto.amount,
       method: dto.method,
+      accountId: dto.accountId ?? null,
       note: dto.note,
       createdBy: authEntity.sub,
       createdByName: authEntity.name,

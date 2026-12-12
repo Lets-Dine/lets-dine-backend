@@ -62,6 +62,7 @@ export class ReceiveDeliveryUsecase {
             kind: ExpenseKind.EXPENSE,
             amount: dto.cost,
             method: dto.method,
+            accountId: dto.accountId ?? null,
             category: "stock",
             note: [existing.name, supplier].filter(Boolean).join(" — "),
             createdBy: authEntity.sub,

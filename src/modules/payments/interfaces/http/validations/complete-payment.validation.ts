@@ -38,8 +38,12 @@ export const completePaymentSchema = z
       .min(1)
       .max(100)
       .optional(),
-    /** How a bill paid in full is settled. Optional when `tenders` spell the collections out. */
+    /** How a bill paid in full is settled. Optional when `tenders` spell the collections out, or when a configured method is named. */
     method: z.nativeEnum(PaymentMethod).optional(),
+    /** A configured payment method (see money-accounts). Takes precedence over the legacy `method` when set. */
+    paymentMethodConfigId: z.string().uuid().optional(),
+    /** Another money account than the method's own. Only where the method allows overrides. */
+    accountId: z.string().uuid().optional(),
     /**
      * What is collected now: a split bill is several lines, a part-payment is less than the total. Amounts are
      * checked against the server-computed total, never trusted. Omit for the usual one-method, paid-in-full bill.
@@ -47,7 +51,9 @@ export const completePaymentSchema = z
     tenders: z
       .array(
         z.object({
-          method: z.nativeEnum(PaymentMethod),
+          method: z.nativeEnum(PaymentMethod).optional(),
+          paymentMethodConfigId: z.string().uuid().optional(),
+          accountId: z.string().uuid().optional(),
           amount: z.number().int().min(1),
           reference: z.string().trim().max(100).optional(),
         })
@@ -89,9 +95,17 @@ export const completePaymentSchema = z
   .refine(body => !!body.items !== !!body.split, { message: "Give either items or a split, not both", path: ["items"] })
   .refine(body => !body.buyerPan || !!body.buyerName, { message: "A buyer PAN needs the buyer's name", path: ["buyerName"] })
   .refine(body => !body.split || !body.orderId, { message: "A floor order can't be split by item", path: ["split"] })
-  .refine(body => body.method || body.tenders?.length || body.credit, {
-    message: "Give a method, tenders, or mark the bill as credit",
+  .refine(body => body.method || body.paymentMethodConfigId || body.tenders?.length || body.credit, {
+    message: "Give a payment method, tenders, or mark the bill as credit",
     path: ["method"],
-  });
+  })
+  .refine(
+    body =>
+      (body.tenders ?? []).every(tender => tender.method || tender.paymentMethodConfigId || body.method || body.paymentMethodConfigId),
+    {
+      message: "Each tender needs a payment method",
+      path: ["tenders"],
+    }
+  );
 
 export type CompletePaymentInput = z.infer<typeof completePaymentSchema>;

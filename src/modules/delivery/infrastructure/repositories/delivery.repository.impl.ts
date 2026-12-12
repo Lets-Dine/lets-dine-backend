@@ -148,10 +148,10 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     return (options?.tx ?? this.prisma).deliveryAssignment.create({ data: { ...data, updatedBy: data.createdBy } });
   }
 
-  async completeAssignment(id: string, cashCollected: number, actorId: string): Promise<IDeliveryAssignment> {
+  async completeAssignment(id: string, cashCollected: number, actorId: string, paymentMethodConfigId?: string | null, paymentAccountId?: string | null): Promise<IDeliveryAssignment> {
     return this.prisma.deliveryAssignment.update({
       where: { id },
-      data: { status: DeliveryAssignmentStatus.DELIVERED, deliveredAt: new Date(), cashCollected, updatedBy: actorId },
+      data: { status: DeliveryAssignmentStatus.DELIVERED, deliveredAt: new Date(), cashCollected, paymentMethodConfigId: paymentMethodConfigId ?? null, paymentAccountId: paymentAccountId ?? null, updatedBy: actorId },
     });
   }
 

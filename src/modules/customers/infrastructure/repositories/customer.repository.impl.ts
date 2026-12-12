@@ -93,6 +93,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
       tags: link.tags,
       notes: link.notes,
       offersOk: link.offersOk,
+      loyaltyEnabled: link.loyaltyEnabled,
       favourites: top.map(t => t.dishNameSnapshot),
       defaultAddress: link.defaultAddress,
     };

@@ -48,6 +48,7 @@ export interface IStockExpenseCreate {
   kind: ExpenseKind;
   amount: number;
   method: PaymentMethod;
+  accountId?: string | null;
   category: string;
   note: string;
   createdBy: string;

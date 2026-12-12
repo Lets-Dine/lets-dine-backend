@@ -15,6 +15,8 @@ export const receiveDeliverySchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional(),
     method: z.nativeEnum(PaymentMethod).default(PaymentMethod.CASH),
+    /** Optional configured account the purchase was paid from; omit to fall back to the default for `method`. */
+    accountId: z.string().uuid().optional(),
     /** Bought on credit: nothing is booked now, the supplier is owed until a payment is recorded. */
     onCredit: z.boolean().default(false),
   })

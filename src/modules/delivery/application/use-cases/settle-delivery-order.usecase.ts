@@ -9,6 +9,7 @@ import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
 import { LedgerRepository } from "../../../ledger/domain/repositories/ledger.repository";
 import { LoyaltyService } from "../../../loyalty/application/loyalty.service";
+import { PaymentMethodResolver } from "../../../money-accounts/application/payment-method-resolver.service";
 import { OrderRepository } from "../../../orders/domain/repositories/order.repository";
 import { IOrderWithItems } from "../../../orders/domain/interfaces/order.interface";
 import { PaymentRepository } from "../../../payments/domain/repositories/payment.repository";
@@ -45,7 +46,8 @@ export class SettleDeliveryOrderUsecase {
     private readonly ledgerRepository: LedgerRepository,
     private readonly auditLogService: AuditLogService,
     private readonly eventEmitter: EventEmitter2,
-    private readonly loyaltyService: LoyaltyService
+    private readonly loyaltyService: LoyaltyService,
+    private readonly paymentMethodResolver: PaymentMethodResolver
   ) {}
 
   async execute(orderId: string, dto: SettleDeliveryOrderInput, authEntity: AuthEntity): Promise<IOrderWithItems> {
@@ -60,16 +62,35 @@ export class SettleDeliveryOrderUsecase {
     const payFee = dto.payFee && run !== null && run.courierFee > 0;
     if (payFee && !can(authEntity.role, "ledger:manage")) throw new ForbiddenException(DELIVERY_ERROR_MESSAGES.FEE_NEEDS_MANAGER);
 
-    // Cash when it was taken at the door or there is no courier to say otherwise; card when it was paid up front.
-    const method = run && run.cashToCollect === 0 ? PaymentMethod.CARD : PaymentMethod.CASH;
-    // Only what the courier actually handed over is paid. A short hand-over leaves the rest owed by the customer, the
-    // way a part-paid bill at the till does — never booked as fully collected.
-    const collected = method === PaymentMethod.CASH && run ? Math.min(Math.max(run.cashCollected ?? 0, 0), order.total) : order.total;
-    const tenders = collected === order.total ? undefined : collected > 0 ? [{ method, amount: collected }] : [];
-    if (collected < order.total && !order.customerId) throw new BadRequestException(PAYMENT_ERROR_MESSAGES.CREDIT_NEEDS_CUSTOMER);
     const courier = run ? (run.riderName ?? run.partnerName ?? "the courier") : null;
 
+    const paidUpFront = run !== null && run.cashToCollect === 0;
+    const chosen = run?.paymentMethodConfigId ?? null;
+
     const updated = await this.deliveryRepository.$transaction(async tx => {
+      // The method the customer paid with at the door, when one was picked: it decides the method and the account the money lands in.
+      const route = chosen ? await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: chosen, accountId: run?.paymentAccountId }, { tx }) : null;
+      // Cash when it was taken at the door or there is no courier to say otherwise; card when it was paid up front.
+      const method = route?.method ?? (paidUpFront ? PaymentMethod.CARD : PaymentMethod.CASH);
+      // Only what the courier actually handed over is paid. A short hand-over leaves the rest owed by the customer, the
+      // way a part-paid bill at the till does — never booked as fully collected. A non-cash method never passes through the
+      // courier's hands, so it is the whole bill.
+      const viaCourier = method === PaymentMethod.CASH && run !== null && !paidUpFront;
+      const collected = viaCourier ? Math.min(Math.max(run?.cashCollected ?? 0, 0), order.total) : order.total;
+      const tender = { method, amount: collected, paymentMethodConfigId: route?.paymentMethodConfigId, accountId: route?.accountId };
+      const tenders = collected === order.total ? (route ? [tender] : undefined) : collected > 0 ? [tender] : [];
+      if (collected < order.total && !order.customerId) throw new BadRequestException(PAYMENT_ERROR_MESSAGES.CREDIT_NEEDS_CUSTOMER);
+      // Where the courier's fee is paid from, checked against the kind of money it is.
+      const feeRoute = payFee
+        ? await this.paymentMethodResolver.resolve(
+            {
+              ...scope,
+              method: dto.feeMethod === DeliverySettlementMethod.CASH ? PaymentMethod.CASH : PaymentMethod.CARD,
+              accountId: dto.payFromAccountId,
+            },
+            { tx }
+          )
+        : null;
       const now = new Date();
       // A cash-on-delivery bill was opened when the order went out, so the courier's cash is collected against it. Otherwise
       // (paid up front, or a dispatch that never opened one) the bill is booked here, as it always was.
@@ -77,13 +98,13 @@ export class SettleDeliveryOrderUsecase {
       let payment: IPaymentWithItems;
       if (opened) {
         if (collected > 0) {
-          const tender = await this.paymentRepository.addTender(
+          const added = await this.paymentRepository.addTender(
             opened.id,
             { ...scope, createdBy: authEntity.sub, createdByName: authEntity.name },
-            { amount: collected, method },
+            tender,
             { tx }
           );
-          if (!tender) throw new ConflictException(PAYMENT_ERROR_MESSAGES.OVER_OWED);
+          if (!added) throw new ConflictException(PAYMENT_ERROR_MESSAGES.OVER_OWED);
         }
         payment = (await this.paymentRepository.findById(opened.id, scope.restaurantId, scope.branchId, { tx })) ?? opened;
       } else {
@@ -146,6 +167,7 @@ export class SettleDeliveryOrderUsecase {
               {
                 ...scope,
                 ...posting,
+                accountId: feeRoute?.accountId,
                 note: `${courier} · ${note}`,
                 createdBy: authEntity.sub,
                 createdByName: authEntity.name,

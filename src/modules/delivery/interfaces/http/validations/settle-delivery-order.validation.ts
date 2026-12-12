@@ -6,6 +6,8 @@ export const settleDeliveryOrderSchema = z.object({
   payFee: z.boolean().default(true),
   /** How the fee is paid, when it is. */
   feeMethod: z.nativeEnum(DeliverySettlementMethod).default(DeliverySettlementMethod.CASH),
+  /** The money account the fee is paid from. Without one, the branch default for the method. */
+  payFromAccountId: z.string().uuid().nullish(),
 });
 
 export type SettleDeliveryOrderInput = z.infer<typeof settleDeliveryOrderSchema>;

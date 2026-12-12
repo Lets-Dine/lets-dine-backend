@@ -63,6 +63,8 @@ export interface IDeliveryAssignment {
   courierFee: number;
   cashToCollect: number;
   cashCollected: number | null;
+  paymentMethodConfigId: string | null;
+  paymentAccountId: string | null;
 }
 
 export interface IDeliverySettlement {

@@ -1,0 +1,80 @@
+/// What kind of money a `MoneyAccount` holds. The drawer and the cash book count CASH accounts only.
+enum MoneyAccountType {
+  CASH
+  BANK
+  WALLET
+
+  @@schema("public")
+}
+
+/// How a payment method takes money. Only the behaviour the app must know about: CASH counts change and opens the drawer,
+/// DYNAMIC_QR and STATIC_QR show a scannable code, MANUAL is confirmed by the cashier (card machine, bank transfer, wallet).
+enum PaymentMethodKind {
+  CASH
+  DYNAMIC_QR
+  STATIC_QR
+  MANUAL
+
+  @@schema("public")
+}
+
+/// A place money is kept: the drawer, a bank account, a wallet merchant account. `branchId` null means every branch
+/// shares it; set means only that branch can take money into it.
+model MoneyAccount {
+  id           String           @id @default(uuid()) @map("id") @db.Uuid
+  restaurantId String           @map("restaurant_id") @db.Uuid
+  branchId     String?          @map("branch_id") @db.Uuid
+  name         String           @map("name")
+  type         MoneyAccountType @map("type")
+  /// The fallback for its type: where money goes when a method names no account of its own.
+  isDefault      Boolean          @default(false) @map("is_default")
+  /// Starting balance in minor units used when the branch opens its cash book for the first time.
+  openingBalance Int              @default(0) @map("opening_balance")
+  /// Archived, never deleted: collections already posted here keep their account.
+  archivedAt   DateTime?        @map("archived_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch         Branch?         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  paymentMethods PaymentMethodConfig[]
+  tenders        PaymentTender[]
+  refunds        PaymentRefund[]
+  expenses       Expense[]         @relation("ExpenseAccount")
+  transfersIn    Expense[]         @relation("ExpenseToAccount")
+  cashCloses     CashCloseAccount[]
+
+  @@index([restaurantId, type])
+  @@index([branchId])
+  @@map("money_accounts")
+  @@schema("public")
+}
+
+/// What a cashier taps at checkout ("Cash", "Card", "eSewa QR"). Its money goes to `accountId`, unless
+/// `allowAccountOverride` lets the cashier pick another account for a given collection.
+model PaymentMethodConfig {
+  id                   String            @id @default(uuid()) @map("id") @db.Uuid
+  restaurantId         String            @map("restaurant_id") @db.Uuid
+  name                 String            @map("name")
+  kind                 PaymentMethodKind @map("kind")
+  accountId            String            @map("account_id") @db.Uuid
+  allowAccountOverride Boolean           @default(false) @map("allow_account_override")
+  enabled              Boolean           @default(true) @map("enabled")
+  sortOrder            Int               @default(0) @map("sort_order")
+  /// STATIC_QR only: the scannable QR image shown to the guest for this method.
+  qrImageUrl           String?           @map("qr_image_url")
+  /// Archived, never deleted: collections already taken with it keep their method.
+  archivedAt           DateTime?         @map("archived_at")
+  createdAt            DateTime          @default(now()) @map("created_at")
+  updatedAt            DateTime          @updatedAt @map("updated_at")
+
+  restaurant Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  account    MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  tenders    PaymentTender[]
+  refunds    PaymentRefund[]
+
+  @@index([restaurantId, sortOrder])
+  @@index([accountId])
+  @@map("payment_method_configs")
+  @@schema("public")
+}

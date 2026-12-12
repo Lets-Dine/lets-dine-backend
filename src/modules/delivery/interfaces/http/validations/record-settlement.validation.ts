@@ -10,6 +10,8 @@ export const recordSettlementSchema = z.object({
   /** Cleared on the other side in the same act — fees netted off a collection, or cash netted off a payout. */
   offset: z.number().int().min(0).max(1_000_000_000).default(0),
   method: z.nativeEnum(DeliverySettlementMethod).default(DeliverySettlementMethod.CASH),
+  /** The money account a payout is paid from. Without one, the branch default for the method. */
+  payFromAccountId: z.string().uuid().nullish(),
   note: z.string().trim().max(120).default(""),
 });
 

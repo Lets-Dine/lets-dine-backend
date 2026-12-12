@@ -4,6 +4,7 @@ import { IHttpResponse, PaginatedResponse } from "../../../../common/interfaces"
 import { buildHttpResponse } from "../../../../common/utils";
 import { SetClaimedDto } from "../../application/dto/set-claimed.dto";
 import { SetRestaurantClaimedUsecase } from "../../application/use-cases/set-restaurant-claimed.usecase";
+import { IRestaurantResetResult, ResetRestaurantUsecase } from "../../application/use-cases/reset-restaurant.usecase";
 import { FetchRestaurantsDto } from "../../application/dto/fetch-restaurants.dto";
 import { RegisterRestaurantDto } from "../../application/dto/register-restaurant.dto";
 import { FetchAllRestaurantsUsecase } from "../../application/use-cases/fetch-all-restaurants.usecase";
@@ -18,7 +19,8 @@ export class PlatformRestaurantController {
   constructor(
     private readonly registerRestaurantUsecase: RegisterRestaurantUsecase,
     private readonly fetchAllRestaurantsUsecase: FetchAllRestaurantsUsecase,
-    private readonly setRestaurantClaimedUsecase: SetRestaurantClaimedUsecase
+    private readonly setRestaurantClaimedUsecase: SetRestaurantClaimedUsecase,
+    private readonly resetRestaurantUsecase: ResetRestaurantUsecase
   ) {}
 
   @Post()
@@ -31,6 +33,12 @@ export class PlatformRestaurantController {
   async setClaimed(@Param("id", ParseUUIDPipe) id: string, @Body() dto: SetClaimedDto): Promise<IHttpResponse<IRestaurant>> {
     const restaurant = await this.setRestaurantClaimedUsecase.execute(id, dto.claimed);
     return buildHttpResponse(restaurant, RESTAURANT_SUCCESS_MESSAGES.RESTAURANT_UPDATED);
+  }
+
+  @Post("/:id/reset")
+  async reset(@Param("id", ParseUUIDPipe) id: string): Promise<IHttpResponse<IRestaurantResetResult>> {
+    const result = await this.resetRestaurantUsecase.execute(id);
+    return buildHttpResponse(result, RESTAURANT_SUCCESS_MESSAGES.RESTAURANT_RESET);
   }
 
   @Get()

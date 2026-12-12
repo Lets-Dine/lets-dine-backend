@@ -10,10 +10,12 @@ const payment = { id: "pay-1", restaurantId: RESTAURANT_ID, customerId: CUSTOMER
 const tx = {} as never;
 function build(
   program: unknown = { enabled: true, spendPerPoint: 1000, redeemValue: 50, maxRedeemPct: 50, reviewBonus: 20 },
-  balance = 500
+  balance = 500,
+  loyaltyEnabled = true
 ) {
   const repo = {
     findProgram: jest.fn().mockResolvedValue(program),
+    findCustomer: jest.fn().mockResolvedValue({ id: CUSTOMER_ID, name: "Test Customer", phone: "9800000000", loyaltyEnabled }),
     createEntry: jest.fn().mockResolvedValue({}),
     lockLedger: jest.fn(),
     $transaction: jest.fn(fn => fn(tx)),
@@ -45,6 +47,15 @@ describe("LoyaltyService", () => {
       const points = await service.earnForPayment(payment);
 
       // Assert
+      expect(points).toBe(0);
+      expect(repo.createEntry).not.toHaveBeenCalled();
+    });
+
+    it("should earn nothing when loyalty is disabled for the customer", async () => {
+      const { repo, service } = build(undefined, 500, false);
+
+      const points = await service.earnForPayment(payment);
+
       expect(points).toBe(0);
       expect(repo.createEntry).not.toHaveBeenCalled();
     });
@@ -202,6 +213,10 @@ describe("LoyaltyService", () => {
       await expect(build(null).service.planRedemption(input, tx)).rejects.toThrow(BadRequestException);
     });
 
+    it("should refuse when loyalty is disabled for the customer", async () => {
+      await expect(build(undefined, 500, false).service.planRedemption(input, tx)).rejects.toThrow(BadRequestException);
+    });
+
     it("should refuse more points than the customer has", async () => {
       // Arrange
       const { service } = build(undefined, 50);
@@ -260,13 +275,15 @@ describe("LoyaltyService", () => {
       const off = build({ enabled: false, spendPerPoint: 1000, redeemValue: 50, maxRedeemPct: 50, reviewBonus: 20 });
       const noBonus = build({ enabled: true, spendPerPoint: 1000, redeemValue: 50, maxRedeemPct: 50, reviewBonus: 0 });
       const none = build(null);
+      const customerOff = build(undefined, 500, false);
 
       // Assert
       expect(await noCustomer.service.grantReviewBonus({ ...order, customerId: null })).toBe(0);
       expect(await off.service.grantReviewBonus(order)).toBe(0);
       expect(await noBonus.service.grantReviewBonus(order)).toBe(0);
       expect(await none.service.grantReviewBonus(order)).toBe(0);
-      for (const { repo } of [noCustomer, off, noBonus, none]) expect(repo.createEntry).not.toHaveBeenCalled();
+      expect(await customerOff.service.grantReviewBonus(order)).toBe(0);
+      for (const { repo } of [noCustomer, off, noBonus, none, customerOff]) expect(repo.createEntry).not.toHaveBeenCalled();
     });
   });
 });

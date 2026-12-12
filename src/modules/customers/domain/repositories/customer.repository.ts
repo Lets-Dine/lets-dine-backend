@@ -25,6 +25,7 @@ export interface ICustomerProfileUpdate {
   tags?: string[];
   notes?: string;
   offersOk?: boolean;
+  loyaltyEnabled?: boolean;
 }
 
 export interface CustomerFetchOptions {

@@ -6,6 +6,7 @@ export const recordPaymentSchema = z.object({
   /** Minor units. */
   amount: z.number().int().min(1),
   method: z.nativeEnum(PaymentMethod).default(PaymentMethod.CASH),
+  accountId: z.string().uuid().optional(),
   note: z.string().trim().max(200).default(""),
 });
 

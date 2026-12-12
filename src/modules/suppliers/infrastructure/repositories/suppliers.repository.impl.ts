@@ -208,6 +208,7 @@ class SuppliersRepositoryImpl implements SuppliersRepository {
           kind: ExpenseKind.EXPENSE,
           amount: data.amount,
           method: data.method,
+          accountId: data.accountId ?? null,
           category: "stock",
           note: [`Paid ${data.supplier}`, data.note].filter(Boolean).join(" — "),
           createdBy: data.createdBy,

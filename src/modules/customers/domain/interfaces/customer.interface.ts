@@ -32,6 +32,7 @@ export interface ICustomerProfile {
   tags: string[];
   notes: string;
   offersOk: boolean;
+  loyaltyEnabled: boolean;
   /** Dishes they order most, most first — from their own orders here, never typed in. */
   favourites: string[];
   /** Where a delivery to them went last — what a staff-placed delivery prefills. */

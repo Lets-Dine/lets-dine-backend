@@ -39,6 +39,7 @@ model CustomerRestaurant {
   tags           String[] @default([]) @map("tags")
   notes          String   @default("") @map("notes")
   offersOk       Boolean  @default(false) @map("offers_ok")
+  loyaltyEnabled Boolean  @default(true) @map("loyalty_enabled")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 

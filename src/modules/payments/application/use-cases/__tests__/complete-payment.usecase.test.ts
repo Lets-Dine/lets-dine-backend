@@ -1,4 +1,5 @@
 import { DishOffersService } from "../../../../dish-offers/application/dish-offers.service";
+import { PaymentMethodResolver } from "../../../../money-accounts/application/payment-method-resolver.service";
 import { Test, TestingModule } from "@nestjs/testing";
 import { AuditAction, StaffRole } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -89,6 +90,12 @@ describe("CompletePaymentUsecase", () => {
           useValue: { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) },
         },
         { provide: InventoryService, useValue: { consumeForItem: jest.fn() } },
+        {
+          provide: PaymentMethodResolver,
+          useValue: {
+            resolve: jest.fn(async (input: any) => ({ method: input.method, paymentMethodConfigId: null, accountId: "drawer" })),
+          },
+        },
       ],
     }).compile();
 

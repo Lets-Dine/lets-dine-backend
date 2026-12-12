@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction, DeliveryAccountKind, DeliverySettlementDirection } from "@prisma/client";
+import { AuditAction, DeliveryAccountKind, DeliverySettlementDirection, DeliverySettlementMethod, PaymentMethod } from "@prisma/client";
 import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
+import { PaymentMethodResolver } from "../../../money-accounts/application/payment-method-resolver.service";
 import { LedgerRepository } from "../../../ledger/domain/repositories/ledger.repository";
 import { DELIVERY_ERROR_MESSAGES } from "../../domain/constants";
 import { IDeliverySettlement } from "../../domain/interfaces/delivery.interface";
@@ -24,10 +25,12 @@ export class RecordSettlementUsecase {
   constructor(
     private readonly deliveryRepository: DeliveryRepository,
     private readonly ledgerRepository: LedgerRepository,
-    private readonly auditLogService: AuditLogService
+    private readonly auditLogService: AuditLogService,
+    private readonly paymentMethodResolver: PaymentMethodResolver
   ) {}
 
-  async execute(dto: RecordSettlementInput, authEntity: AuthEntity): Promise<IDeliverySettlement> {
+  async execute(input: RecordSettlementInput, authEntity: AuthEntity): Promise<IDeliverySettlement> {
+    const { payFromAccountId, ...dto } = input;
     const scope = { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId };
 
     // A courier's cash comes in when each order is settled (`SettleDeliveryOrderUsecase`), where it is booked as the
@@ -49,6 +52,15 @@ export class RecordSettlementUsecase {
       const problem = settlementProblem(accountBalance(totals), dto.direction, dto.amount, dto.offset);
       if (problem) throw new ConflictException(problem);
 
+      // A payout leaves the account it is paid from, checked against the kind of money it is.
+      const route = await this.paymentMethodResolver.resolve(
+        {
+          ...scope,
+          method: dto.method === DeliverySettlementMethod.CASH ? PaymentMethod.CASH : PaymentMethod.CARD,
+          accountId: payFromAccountId,
+        },
+        { tx }
+      );
       const settlement = await this.deliveryRepository.createSettlement(
         { ...scope, ...dto, createdBy: authEntity.sub, createdByName: authEntity.name },
         { tx }
@@ -59,6 +71,7 @@ export class RecordSettlementUsecase {
           {
             ...scope,
             ...posting,
+            accountId: route.accountId,
             note: `${courierName}${dto.note ? ` · ${dto.note}` : ""}`,
             createdBy: authEntity.sub,
             createdByName: authEntity.name,

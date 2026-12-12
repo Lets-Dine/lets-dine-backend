@@ -54,7 +54,10 @@ function build(approval: { verify: jest.Mock } = { verify: jest.fn().mockResolve
     { findById: jest.fn().mockResolvedValue({ id: "customer", name: "Sita" }) } as any,
     approval as any,
     { pricer: jest.fn().mockResolvedValue((price: number) => ({ price, listPrice: price, offerId: null })) } as any,
-    { consumeForItem: jest.fn() } as any
+    { consumeForItem: jest.fn() } as any,
+    {
+      resolve: jest.fn(async (input: any) => ({ method: input.method ?? "CASH", paymentMethodConfigId: null, accountId: "drawer" })),
+    } as any
   );
   return { usecase, paymentRepository, audit, approval, orderRepository };
 }

@@ -48,7 +48,14 @@ function sale(total: number, paid = 0) {
 
 describe("CollectPaymentUsecase", () => {
   const audit = { record: jest.fn() };
-  const build = (s: ReturnType<typeof sale>) => new CollectPaymentUsecase(s.repo as any, audit as any);
+  const build = (s: ReturnType<typeof sale>) =>
+    new CollectPaymentUsecase(
+      s.repo as any,
+      audit as any,
+      {
+        resolve: jest.fn(async (input: any) => ({ method: input.method ?? "CASH", paymentMethodConfigId: null, accountId: "drawer" })),
+      } as any
+    );
   beforeEach(() => audit.record.mockClear());
 
   it("settles a Rs 2,000 credit sale in two steps: PARTIALLY_PAID at Rs 1,000, PAID at Rs 2,000", async () => {
@@ -143,7 +150,14 @@ describe("CollectPaymentUsecase", () => {
 
 describe("RefundPaymentUsecase", () => {
   const audit = { record: jest.fn() };
-  const build = (s: ReturnType<typeof sale>) => new RefundPaymentUsecase(s.repo as any, audit as any);
+  const build = (s: ReturnType<typeof sale>) =>
+    new RefundPaymentUsecase(
+      s.repo as any,
+      audit as any,
+      {
+        resolve: jest.fn(async (input: any) => ({ method: input.method ?? "CASH", paymentMethodConfigId: null, accountId: "drawer" })),
+      } as any
+    );
 
   it("refunds Rs 500 of a paid Rs 2,000 sale as its own record plus one cash-book outflow, leaving the payment's collected amount alone", async () => {
     const s = sale(2000, 2000);

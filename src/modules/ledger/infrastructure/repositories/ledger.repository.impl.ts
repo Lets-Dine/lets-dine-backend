@@ -1,20 +1,22 @@
 import { Injectable } from "@nestjs/common";
-import { ExpenseKind, PaymentMethod, Prisma, TenderStatus } from "@prisma/client";
+import { Prisma, TenderStatus } from "@prisma/client";
 import { buildPaginationQuery } from "../../../../common/helpers";
 import { IPaginationOptions, PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
-import { ICashClose, IExpense, IPeriodTotals, ISaleLine } from "../../domain/interfaces/ledger.interface";
-import { ICashCloseCreate, IExpenseCreate, ILedgerScope, LedgerRepository } from "../../domain/repositories/ledger.repository";
+import { IAccountBaseline, IAccountRef, ICashClose, IExpense, ISaleLine } from "../../domain/interfaces/ledger.interface";
+import {
+  ICashCloseAccountCreate,
+  ICashCloseCreate,
+  IExpenseCreate,
+  ILedgerScope,
+  IPeriodActivity,
+  LedgerRepository,
+} from "../../domain/repositories/ledger.repository";
+import { accountActivity } from "../../domain/utils/account-activity.util";
 
-/** Sum of `total`/`amount` over a groupBy result; `cash` picks the drawer rows, otherwise everything off-cash (card, QR, …) — the bank. */
-function sumSide(
-  rows: { method: PaymentMethod; kind?: ExpenseKind; _sum: { amount?: number | null } }[],
-  cash: boolean,
-  kind?: ExpenseKind
-): number {
-  return rows
-    .filter(r => (r.method === PaymentMethod.CASH) === cash && (kind === undefined || r.kind === kind))
-    .reduce((total, r) => total + (r._sum.amount ?? 0), 0);
+/** Accounts the branch can use: the restaurant's shared ones (no branch) and the ones pinned to this branch. */
+function visibleTo(scope: ILedgerScope): Prisma.MoneyAccountWhereInput {
+  return { restaurantId: scope.restaurantId, OR: [{ branchId: null }, { branchId: scope.branchId }] };
 }
 
 @Injectable()
@@ -49,31 +51,66 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return branch?.timezone ?? "Asia/Kathmandu";
   }
 
-  async sumPeriod(scope: ILedgerScope, since: Date | null, until: Date, options?: { tx?: PrismaTransaction }): Promise<IPeriodTotals> {
+  async periodActivity(scope: ILedgerScope, since: Date | null, until: Date, options?: { tx?: PrismaTransaction }): Promise<IPeriodActivity> {
     const prisma = options?.tx ?? this.prisma;
     const createdAt = { ...(since && { gt: since }), lte: until };
 
     // Money in is what was actually collected (successful tenders, by the moment they were taken) — never the sale's total,
     // so a credit sale adds nothing until it is paid and a later settlement lands in the period it was settled.
-    const [sales, expenses] = await Promise.all([
+    const [accounts, sales, expenses] = await Promise.all([
+      this.findBranchAccounts(scope, options),
       prisma.paymentTender.groupBy({
-        by: ["method"],
+        by: ["accountId", "method"],
         where: { ...scope, status: TenderStatus.SUCCEEDED, paidAt: createdAt },
         _sum: { amount: true },
       }),
-      prisma.expense.groupBy({ by: ["method", "kind"], where: { ...scope, createdAt }, _sum: { amount: true } }),
+      prisma.expense.groupBy({
+        by: ["accountId", "toAccountId", "method", "kind"],
+        where: { ...scope, createdAt },
+        _sum: { amount: true },
+      }),
     ]);
 
-    return {
-      cashSales: sumSide(sales, true),
-      cardSales: sumSide(sales, false),
-      cashExpenses: sumSide(expenses, true, ExpenseKind.EXPENSE),
-      cardExpenses: sumSide(expenses, false, ExpenseKind.EXPENSE),
-      cashIncome: sumSide(expenses, true, ExpenseKind.INCOME),
-      cardIncome: sumSide(expenses, false, ExpenseKind.INCOME),
-      deposits: sumSide(expenses, true, ExpenseKind.DEPOSIT),
-      withdrawals: sumSide(expenses, true, ExpenseKind.WITHDRAWAL),
-    };
+    return accountActivity(
+      accounts,
+      sales.map(r => ({ accountId: r.accountId, method: r.method, amount: r._sum.amount ?? 0 })),
+      expenses.map(r => ({ accountId: r.accountId, toAccountId: r.toAccountId, method: r.method, kind: r.kind, amount: r._sum.amount ?? 0 }))
+    );
+  }
+
+  async findBranchAccounts(scope: ILedgerScope, options?: { tx?: PrismaTransaction }): Promise<IAccountRef[]> {
+    const prisma = options?.tx ?? this.prisma;
+    return prisma.moneyAccount.findMany({
+      where: visibleTo(scope),
+      select: { id: true, name: true, type: true, isDefault: true, openingBalance: true, archivedAt: true },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async findAccount(id: string, scope: ILedgerScope, options?: { tx?: PrismaTransaction }): Promise<IAccountRef | null> {
+    const prisma = options?.tx ?? this.prisma;
+    return prisma.moneyAccount.findFirst({
+      where: { id, ...visibleTo(scope) },
+      select: { id: true, name: true, type: true, isDefault: true, openingBalance: true, archivedAt: true },
+    });
+  }
+
+  // ponytail: one query per account per call; fine for the handful of accounts a branch runs. Batch if a branch grows past ~10.
+  async findAccountBaseline(scope: ILedgerScope, accountId: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<IAccountBaseline | null> {
+    const prisma = options?.tx ?? this.prisma;
+    const row = await prisma.cashCloseAccount.findFirst({
+      where: { accountId, cashClose: { restaurantId: scope.restaurantId, branchId: scope.branchId, closedAt: { lte: at } } },
+      orderBy: { cashClose: { closedAt: "desc" } },
+      select: { counted: true, cashClose: { select: { closedAt: true } } },
+    });
+    return row ? { counted: row.counted, closedAt: row.cashClose.closedAt } : null;
+  }
+
+  async findCloseAccountCounts(cashCloseId: string): Promise<{ accountId: string; counted: number }[]> {
+    return this.prisma.cashCloseAccount.findMany({
+      where: { cashCloseId },
+      select: { accountId: true, counted: true },
+    });
   }
 
   /** One line per successful collection — a split bill is two lines, a settled credit sale shows when it was settled. */
@@ -90,6 +127,7 @@ class LedgerRepositoryImpl implements LedgerRepository {
         paidAt: true,
         amount: true,
         method: true,
+        accountId: true,
         paymentId: true,
         reference: true,
         payment: { select: { table: { select: { name: true } }, items: { select: { dishNameSnapshot: true, quantity: true } } } },
@@ -109,17 +147,43 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return this.prisma.expense.findMany({ where: { ...scope, ...((since || until) && { createdAt }) }, orderBy: { createdAt: "asc" } });
   }
 
-  async createClose(data: ICashCloseCreate, options?: { tx?: PrismaTransaction }): Promise<ICashClose> {
+  async createClose(data: ICashCloseCreate, options?: { tx?: PrismaTransaction; accounts?: ICashCloseAccountCreate[] }): Promise<ICashClose> {
     const prisma = options?.tx ?? this.prisma;
-    return prisma.cashClose.create({ data });
+    return prisma.cashClose.create({
+      data: { ...data, accounts: options?.accounts?.length ? { create: options.accounts } : undefined },
+    });
   }
 
   async fetchCloses(scope: ILedgerScope, options?: IPaginationOptions): Promise<PaginatedResponse<ICashClose>> {
     const { orderBy, ...paginationQuery } = buildPaginationQuery<"closedAt">(options ?? {});
     const [rows, count] = await Promise.all([
       options?.returnData === false
-        ? Promise.resolve([])
-        : this.prisma.cashClose.findMany({ where: scope, ...paginationQuery, orderBy: orderBy ?? { closedAt: "desc" } }),
+        ? Promise.resolve<ICashClose[]>([])
+        : this.prisma.cashClose
+            .findMany({
+              where: scope,
+              ...paginationQuery,
+              orderBy: orderBy ?? { closedAt: "desc" },
+              include: {
+                accounts: {
+                  include: { account: { select: { name: true, type: true } } },
+                  orderBy: { account: { createdAt: "asc" } },
+                },
+              },
+            })
+            .then(list =>
+              list.map(({ accounts, ...close }): ICashClose => ({
+                ...close,
+                accounts: accounts.map(a => ({
+                  accountId: a.accountId,
+                  name: a.account.name,
+                  type: a.account.type,
+                  expected: a.expected,
+                  counted: a.counted,
+                  variance: a.variance,
+                })),
+              }))
+            ),
       options?.returnCount === false ? Promise.resolve(-1) : this.prisma.cashClose.count({ where: scope }),
     ]);
     return { rows, count };

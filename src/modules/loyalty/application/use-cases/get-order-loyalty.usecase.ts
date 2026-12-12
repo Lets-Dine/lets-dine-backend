@@ -28,6 +28,8 @@ export class GetOrderLoyaltyUsecase {
 
     const program = await this.loyaltyRepository.findProgram(order.restaurantId);
     if (!program?.enabled) return null;
+    const customer = await this.loyaltyRepository.findCustomer(order.restaurantId, customerId);
+    if (customer?.loyaltyEnabled === false) return null;
 
     const [earned, reviewBonusGiven, paid] = await Promise.all([
       ownBill
