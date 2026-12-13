@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../../common/utils";
 import { AuditAction, DeliveryAccountKind, OrderStatus, OrderType } from "@prisma/client";
 import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
@@ -78,7 +79,7 @@ export class AssignDeliveryUsecase {
         {
           action: AuditAction.delivery_dispatched,
           subject: `Order ${order.reference}`,
-          detail: `Handed to ${rider?.name ?? partner?.name}${rider && partner ? ` (${partner.name})` : ""}, fee ${dto.courierFee}, cash to collect ${dto.cashToCollect}`,
+          detail: `Handed to ${rider?.name ?? partner?.name}${rider && partner ? ` (${partner.name})` : ""}, fee ${formatMinor(dto.courierFee)}, cash to collect ${formatMinor(dto.cashToCollect)}`,
         },
         authEntity,
         tx

@@ -70,7 +70,7 @@ describe("UpdateDishUsecase", () => {
       // Assert
       expect(result.price).toBe(48000);
       expect(auditLogService.record).toHaveBeenCalledWith(
-        expect.objectContaining({ action: AuditAction.price_changed, detail: "45000 → 48000" }),
+        expect.objectContaining({ action: AuditAction.price_changed, detail: "450 → 480" }),
         authUser
       );
     });

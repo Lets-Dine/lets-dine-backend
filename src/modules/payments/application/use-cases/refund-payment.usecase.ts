@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../../common/utils";
 import { AuditAction, PaymentMethod } from "@prisma/client";
 import { ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity } from "../../../../common/interfaces";
@@ -86,7 +87,7 @@ export class RefundPaymentUsecase {
         {
           action: AuditAction.payment_refunded,
           subject: `Payment ${paymentId}`,
-          detail: `Refunded ${dto.amount} ${existing.currency} via ${route.method}${dto.reason ? ` — ${dto.reason}` : ""}`,
+          detail: `Refunded ${formatMinor(dto.amount)} ${existing.currency} via ${route.method}${dto.reason ? ` — ${dto.reason}` : ""}`,
         },
         authEntity,
         tx

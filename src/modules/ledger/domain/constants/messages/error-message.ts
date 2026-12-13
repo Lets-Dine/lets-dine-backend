@@ -7,15 +7,15 @@ export const LEDGER_ERROR_MESSAGES = {
   },
   EXPENSE_FROM_SUPPLIER_PAYMENT: {
     key: "LEDGER_EXPENSE_FROM_SUPPLIER_PAYMENT",
-    message: "This entry is a payment to a supplier and can't be removed from the cash book",
+    message: "This entry is a payment to a supplier and can't be removed from the daybook",
   },
   EXPENSE_FROM_DELIVERY: {
     key: "LEDGER_EXPENSE_FROM_DELIVERY",
-    message: "This entry was posted by a delivery settlement and can't be removed from the cash book",
+    message: "This entry was posted by a delivery settlement and can't be removed from the daybook",
   },
   EXPENSE_FROM_RECURRING: {
     key: "LEDGER_EXPENSE_FROM_RECURRING",
-    message: "This entry was posted from a recurring expense and can't be removed from the cash book",
+    message: "This entry was posted from a recurring expense and can't be removed from the daybook",
   },
   ALREADY_CLOSED_TODAY: {
     key: "LEDGER_ALREADY_CLOSED_TODAY",

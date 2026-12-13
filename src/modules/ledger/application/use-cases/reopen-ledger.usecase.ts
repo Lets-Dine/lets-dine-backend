@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../../common/utils";
 import { AuditAction } from "@prisma/client";
 import { ConflictException } from "../../../../common/exceptions";
 import { AuthEntity } from "../../../../common/interfaces";
@@ -31,8 +32,8 @@ export class ReopenLedgerUsecase {
       await this.auditLogService.record(
         {
           action: AuditAction.ledger_reopened,
-          subject: "Cash book",
-          detail: `Reopened the close of ${last.closedAt.toISOString()} (drawer ${last.closingCounted}, bank ${last.bankCounted}, closed by ${last.closedByName ?? "unknown"})`,
+          subject: "Daybook",
+          detail: `Reopened the close of ${last.closedAt.toISOString()} (drawer ${formatMinor(last.closingCounted)}, bank ${formatMinor(last.bankCounted)}, closed by ${last.closedByName ?? "unknown"})`,
         },
         authEntity,
         tx

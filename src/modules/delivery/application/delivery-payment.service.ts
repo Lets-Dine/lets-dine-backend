@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../common/utils";
 import { AuditAction, OrderItemStatus, OrderStatus, OrderType, PaymentMethod } from "@prisma/client";
 import { AuthEntity } from "../../../common/interfaces";
 import { PrismaTransaction } from "../../../common/prisma";
@@ -81,7 +82,7 @@ export class DeliveryPaymentService {
       {
         action: AuditAction.payment_completed,
         subject: `Order ${order.reference}`,
-        detail: `Bill opened for delivery: ${order.total} ${order.currency} to collect at the door (${run.riderName ?? run.partnerName ?? "courier"})`,
+        detail: `Bill opened for delivery: ${formatMinor(order.total)} ${order.currency} to collect at the door (${run.riderName ?? run.partnerName ?? "courier"})`,
       },
       actor,
       tx

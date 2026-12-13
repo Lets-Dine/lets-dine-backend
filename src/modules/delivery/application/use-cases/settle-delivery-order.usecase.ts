@@ -1,4 +1,5 @@
 import { PAYMENT_ERROR_MESSAGES } from "../../../payments/domain/constants";
+import { formatMinor } from "../../../../common/utils";
 import { openingTenders } from "../../../payments/domain/utils/tender.util";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Injectable } from "@nestjs/common";
@@ -182,7 +183,7 @@ export class SettleDeliveryOrderUsecase {
             {
               action: AuditAction.delivery_settled,
               subject: courier ?? "Courier",
-              detail: `Paid ${run.courierFee} for ${note} (${dto.feeMethod.toLowerCase()})`,
+              detail: `Paid ${formatMinor(run.courierFee)} for ${note} (${dto.feeMethod.toLowerCase()})`,
             },
             authEntity,
             tx
@@ -194,7 +195,7 @@ export class SettleDeliveryOrderUsecase {
         {
           action: AuditAction.payment_completed,
           subject: `Order ${order.reference}`,
-          detail: `Settled ${payment.total} ${payment.currency} via ${payment.method}${payment.paymentStatus === "PAID" ? "" : ` (${payment.paymentStatus}, ${payment.total - payment.paidAmount} owed)`}${run ? ` — ${courier} ${payFee ? "paid" : "fee left owed"}` : ""}`,
+          detail: `Settled ${formatMinor(payment.total)} ${payment.currency} via ${payment.method}${payment.paymentStatus === "PAID" ? "" : ` (${payment.paymentStatus}, ${formatMinor(payment.total - payment.paidAmount)} owed)`}${run ? ` — ${courier} ${payFee ? "paid" : "fee left owed"}` : ""}`,
         },
         authEntity,
         tx

@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../../common/utils";
 import { AuditAction } from "@prisma/client";
 import { ConflictException, ForbiddenException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
@@ -57,7 +58,7 @@ export class UpdateDishUsecase {
   private async recordChanges(before: IDish, after: IDish, dto: UpdateDishInput, authEntity: AuthEntity): Promise<void> {
     if (dto.price !== undefined && dto.price !== before.price) {
       await this.auditLogService.record(
-        { action: AuditAction.price_changed, subject: after.name, detail: `${before.price} → ${after.price}` },
+        { action: AuditAction.price_changed, subject: after.name, detail: `${formatMinor(before.price)} → ${formatMinor(after.price)}` },
         authEntity
       );
     }

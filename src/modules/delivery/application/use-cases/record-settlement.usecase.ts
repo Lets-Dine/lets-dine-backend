@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../../common/utils";
 import { AuditAction, DeliveryAccountKind, DeliverySettlementDirection, DeliverySettlementMethod, PaymentMethod } from "@prisma/client";
 import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
@@ -85,7 +86,7 @@ export class RecordSettlementUsecase {
         {
           action: AuditAction.delivery_settled,
           subject: courierName,
-          detail: `${verb} ${dto.amount}${dto.offset > 0 ? ` and netted off ${dto.offset}` : ""} (${dto.method.toLowerCase()})`,
+          detail: `${verb} ${formatMinor(dto.amount)}${dto.offset > 0 ? ` and netted off ${formatMinor(dto.offset)}` : ""} (${dto.method.toLowerCase()})`,
         },
         authEntity,
         tx

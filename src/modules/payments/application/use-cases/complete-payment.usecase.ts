@@ -1,4 +1,5 @@
 import { DishOffersService } from "../../../dish-offers/application/dish-offers.service";
+import { formatMinor } from "../../../../common/utils";
 import { Injectable } from "@nestjs/common";
 import { AuditAction, DishKind, OrderItemStatus, OrderStatus, OrderType, PaymentMethod } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -167,7 +168,7 @@ export class CompletePaymentUsecase {
             {
               action: AuditAction.payment_override_approved,
               subject: approver.name,
-              detail: `Approved ${reasons.map(reason => (reason === "discount" ? `a ${discount} ${restaurant.currency} discount` : reason === "lines" ? "a bill changed from the order" : "points or credit on another customer")).join(", ")} on ${order ? `order ${order.reference}` : `session ${session.id}`}, taken by ${authEntity.name} (approver member ${approver.id})`,
+              detail: `Approved ${reasons.map(reason => (reason === "discount" ? `a ${formatMinor(discount)} ${restaurant.currency} discount` : reason === "lines" ? "a bill changed from the order" : "points or credit on another customer")).join(", ")} on ${order ? `order ${order.reference}` : `session ${session.id}`}, taken by ${authEntity.name} (approver member ${approver.id})`,
             },
             authEntity,
             tx
@@ -254,7 +255,7 @@ export class CompletePaymentUsecase {
         {
           action: AuditAction.payment_completed,
           subject: order ? `Order ${order.reference}` : `Session ${session.id}`,
-          detail: `${split ? "Split by item: " : ""}Charged ${payment.total} ${payment.currency} via ${payment.method}${payment.paymentStatus === "PAID" ? "" : ` (${payment.paymentStatus}, ${payment.total - payment.paidAmount} owed)`}${discount > 0 ? ` (${discount} discount)` : ""}${dto.redeemPoints ? ` (${dto.redeemPoints} points redeemed, ${loyaltyDiscount} off)` : ""}${dto.customerId !== undefined && customerId !== resolvedCustomerId ? ` (customer changed to ${pickedName ?? "none"})` : ""}`,
+          detail: `${split ? "Split by item: " : ""}Charged ${formatMinor(payment.total)} ${payment.currency} via ${payment.method}${payment.paymentStatus === "PAID" ? "" : ` (${payment.paymentStatus}, ${formatMinor(payment.total - payment.paidAmount)} owed)`}${discount > 0 ? ` (${formatMinor(discount)} discount)` : ""}${dto.redeemPoints ? ` (${dto.redeemPoints} points redeemed, ${formatMinor(loyaltyDiscount)} off)` : ""}${dto.customerId !== undefined && customerId !== resolvedCustomerId ? ` (customer changed to ${pickedName ?? "none"})` : ""}`,
         },
         authEntity,
         tx

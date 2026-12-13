@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { formatMinor } from "../../../../common/utils";
 import { AuditAction } from "@prisma/client";
 import { ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity } from "../../../../common/interfaces";
@@ -70,7 +71,7 @@ export class CollectPaymentUsecase {
         {
           action: AuditAction.payment_collected,
           subject: `Payment ${paymentId}`,
-          detail: `Collected ${dto.amount} ${existing.currency} via ${route.method}`,
+          detail: `Collected ${formatMinor(dto.amount)} ${existing.currency} via ${route.method}`,
         },
         authEntity,
         tx
