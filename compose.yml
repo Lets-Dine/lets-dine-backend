@@ -38,6 +38,7 @@ services:
     # (FROM dishes, FROM orders, …) would miss the tables and raise 42P01.
     environment:
       DATABASE_URL: postgresql://${DB_USERNAME}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      DIRECT_URL: postgresql://${DB_USERNAME}:${DB_PASSWORD}@db:5432/${DB_NAME}
     ports:
       - "${PORT:-3100}:${PORT:-3100}"
       - "9229:9229"

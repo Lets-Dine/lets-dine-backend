@@ -4,7 +4,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL") // pooled — runtime queries (API)
+  directUrl = env("DIRECT_URL")   // direct — prisma migrate / db push / studio
   // "public" stays listed even though nothing lives there — Postgres extensions/
   // defaults use it. Every model and enum belongs to "public" via @@schema.
   schemas  = ["public"]
