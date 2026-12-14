@@ -129,7 +129,10 @@ describe("BillingScheduler", () => {
   });
 
   describe("handleDailyCycle", () => {
-    it("should run the cycle on the schedule", async () => {
+    it("should run the cycle on the schedule when BILLING_SCHEDULER_ENABLED is true", async () => {
+      // Arrange
+      process.env.BILLING_SCHEDULER_ENABLED = "true";
+
       // Act
       await scheduler.handleDailyCycle();
 
@@ -138,10 +141,7 @@ describe("BillingScheduler", () => {
       expect(runLifecycle.execute).toHaveBeenCalledTimes(1);
     });
 
-    it("should do nothing when BILLING_SCHEDULER_ENABLED is false, so only one instance need run it", async () => {
-      // Arrange
-      process.env.BILLING_SCHEDULER_ENABLED = "false";
-
+    it("should do nothing unless BILLING_SCHEDULER_ENABLED is true", async () => {
       // Act
       await scheduler.handleDailyCycle();
 

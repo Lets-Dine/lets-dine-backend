@@ -21,9 +21,9 @@ export interface IBillingCycleResult {
  * stops a period that lapsed overnight being marked overdue for a payment that
  * was never owed.
  *
- * It runs inside the app process, so with several instances only one should have it
- * switched on (`BILLING_SCHEDULER_ENABLED=false` on the rest) — both steps are safe to
- * repeat, but two at once would race to extend the same subscription.
+ * It runs inside the app process and is off unless `BILLING_SCHEDULER_ENABLED=true`. With
+ * several instances only one should have it switched on — both steps are safe to repeat,
+ * but two at once would race to extend the same subscription.
  */
 @Injectable()
 export class BillingScheduler {
@@ -40,7 +40,8 @@ export class BillingScheduler {
     timeZone: process.env.BILLING_CRON_TIMEZONE ?? DEFAULT_BILLING_CRON_TIMEZONE,
   })
   async handleDailyCycle(): Promise<void> {
-    if (process.env.BILLING_SCHEDULER_ENABLED === "false") return;
+    // Off unless asked for: on serverless (Vercel) an in-process cron can't be relied on to fire.
+    if (process.env.BILLING_SCHEDULER_ENABLED !== "true") return;
     await this.runCycle();
   }
 
