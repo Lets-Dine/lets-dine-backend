@@ -65,7 +65,10 @@ interface SubscribeSessionPayload {
  * - The restaurant's pass joins `restaurant:{restaurantId}:branch:{branchId}:orders` — only
  *   after verifying the staff JWT and the `orders:view` permission.
  */
-@WebSocketGateway({ cors: { origin: "*" } })
+// Connection state recovery: a client whose connection blips (an idle tab's missed heartbeat, flaky wifi) and comes
+// back within the window keeps its rooms and is sent every broadcast it missed, so it needn't re-join or re-read.
+// Longer than that, it reconnects fresh and re-subscribes (re-checking access) as before.
+@WebSocketGateway({ cors: { origin: "*" }, connectionStateRecovery: { maxDisconnectionDuration: 2 * 60_000 } })
 export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(OrdersGateway.name);
 
