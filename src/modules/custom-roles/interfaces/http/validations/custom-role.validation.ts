@@ -7,7 +7,6 @@ export const permissionSchema = z.custom<Permission>(value => ALL_PERMISSIONS.in
 
 const permissionsSchema = z
   .array(permissionSchema)
-  .max(ALL_PERMISSIONS.length)
   .transform(list => [...new Set(list)]);
 
 export const createCustomRoleSchema = z.object({
