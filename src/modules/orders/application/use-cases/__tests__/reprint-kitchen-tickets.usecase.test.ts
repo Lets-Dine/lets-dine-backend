@@ -33,7 +33,9 @@ describe("ReprintKitchenTicketsUsecase", () => {
     const { usecase, createMany, emit } = setup();
     await expect(usecase.execute("o1", authUser)).resolves.toEqual({ jobs: 1 });
     expect(createMany).toHaveBeenCalledWith([{ printerId: "p1", ticketIds: ["k1"], branchId: authUser.branchId, orderId: "o1" }]);
-    expect(emit).toHaveBeenCalledTimes(1);
+    // `print.queued` for printing PCs, plus one ticket event for apps released before it.
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenCalledWith("print.queued", { branchId: authUser.branchId });
   });
 
   it("should print only the latest ticket of a station, never the history behind it", async () => {

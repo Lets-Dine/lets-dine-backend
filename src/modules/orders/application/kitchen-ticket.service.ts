@@ -16,6 +16,8 @@ export const KITCHEN_TICKET_CREATED = "kitchen.ticket.created";
 export const KITCHEN_TICKET_UPDATED = "kitchen.ticket.updated";
 /** A station finished a ticket — the floor should come and get it. */
 export const KITCHEN_TICKET_READY = "kitchen.ticket.ready";
+/** Slips became printable on a branch (new tickets, a reprint, a resend, one given back): its printing PCs read the queue. */
+export const PRINT_QUEUED = "print.queued";
 
 /**
  * Brings the kitchen and bar passes in line with an order. Call it inside the same
@@ -105,5 +107,7 @@ export class KitchenTicketService {
   /** Post-commit only — the pass must never hear about a ticket a rollback could still erase. */
   announce(tickets: IKitchenTicket[]): void {
     for (const ticket of tickets) this.eventEmitter.emit(KITCHEN_TICKET_CREATED, ticket);
+    // Their slips were queued in the same transaction.
+    for (const branchId of new Set(tickets.map(ticket => ticket.branchId))) this.eventEmitter.emit(PRINT_QUEUED, { branchId });
   }
 }

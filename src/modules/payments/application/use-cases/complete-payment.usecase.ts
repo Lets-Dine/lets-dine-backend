@@ -78,7 +78,7 @@ export class CompletePaymentUsecase {
         ? await this.approvalService.verify(dto.approval, authEntity)
         : null;
 
-    return this.paymentRepository.$transaction(async tx => {
+    const payment = await this.paymentRepository.$transaction(async tx => {
       // §16b — scopes this charge to one floor order's own bill rather than the whole session's
       // tab. Never a table order: a table settles as a merged tab, independent of any one order.
       const order = dto.orderId ? await this.orderRepository.findById(dto.orderId, { tx }) : null;
@@ -319,6 +319,9 @@ export class CompletePaymentUsecase {
 
       return payment;
     });
+    // After commit, so a pass that re-reads what this visit's bills cover sees this one. Pass cards cache that per visit.
+    this.eventEmitter.emit("session.billed", { restaurantId: authEntity.restaurantId, branchId: session.branchId, sessionId: session.id });
+    return payment;
   }
 
   /** Serves unfinished lines on a paid order, deducting stock for any PENDING line that skipped PREPARING. */

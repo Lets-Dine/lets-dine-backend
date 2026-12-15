@@ -71,20 +71,27 @@ class PrintJobRepositoryImpl implements PrintJobRepository {
     return jobs.map(job => ({ ticketIds: job.ticketIds, lastError: job.lastError as string }));
   }
 
-  async retryFailedByOrder(orderId: string, now: Date, options?: { tx?: PrismaTransaction }): Promise<string[]> {
+  async retryFailedByOrder(orderId: string, now: Date, staleBefore: Date, options?: { tx?: PrismaTransaction }): Promise<string[]> {
     const prisma = options?.tx ?? this.prisma;
-    const where = { orderId, printedAt: null, lastError: { not: null } };
+    // Unclaimed or stale-claimed only: a job a PC is printing right now must not be taken from it. Failed jobs are unclaimed, so they're included.
+    const where = { orderId, printedAt: null, OR: [{ claimedAt: null }, { claimedAt: { lt: staleBefore } }] };
     const jobs = await prisma.printJob.findMany({ where, select: { ticketIds: true } });
     // `createdAt` moves up so a job older than the pending window is not left out of the queue.
     await prisma.printJob.updateMany({ where, data: { lastError: null, attempts: 0, claimedAt: null, claimedBy: null, createdAt: now } });
     return jobs.flatMap(job => job.ticketIds);
   }
 
-  async fail(id: string, claimant: string, error: string, options?: { tx?: PrismaTransaction }): Promise<void> {
-    await (options?.tx ?? this.prisma).printJob.updateMany({
+  async unprintedTicketIdsByOrder(orderId: string, options?: { tx?: PrismaTransaction }): Promise<string[]> {
+    const jobs = await (options?.tx ?? this.prisma).printJob.findMany({ where: { orderId, printedAt: null }, select: { ticketIds: true } });
+    return jobs.flatMap(job => job.ticketIds);
+  }
+
+  async fail(id: string, claimant: string, error: string, options?: { tx?: PrismaTransaction }): Promise<boolean> {
+    const { count } = await (options?.tx ?? this.prisma).printJob.updateMany({
       where: { id, printedAt: null, claimedBy: claimant },
       data: { claimedAt: null, claimedBy: null, attempts: { increment: 1 }, lastError: error.slice(0, 300) },
     });
+    return count === 1;
   }
 }
 

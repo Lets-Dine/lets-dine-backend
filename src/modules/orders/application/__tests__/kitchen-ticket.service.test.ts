@@ -6,7 +6,7 @@ import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticke
 import { PrinterRepository } from "../../../printers/domain/repositories/printer.repository";
 import { PrintJobRepository } from "../../domain/repositories/print-job.repository";
 import { OrderRepository } from "../../domain/repositories/order.repository";
-import { KITCHEN_TICKET_CREATED, KitchenTicketService } from "../kitchen-ticket.service";
+import { KITCHEN_TICKET_CREATED, KitchenTicketService, PRINT_QUEUED } from "../kitchen-ticket.service";
 
 const tx = {} as any;
 const item = (over: any = {}) => ({
@@ -91,10 +91,11 @@ describe("KitchenTicketService", () => {
     expect(tickets.create).toHaveBeenCalledWith(expect.objectContaining({ lines: [expect.objectContaining({ qtyDelta: -1 })] }), { tx });
   });
 
-  it("announces each ticket on the event bus", () => {
-    service.announce([{ id: "t1" } as any, { id: "t2" } as any]);
-    expect(events.emit).toHaveBeenCalledTimes(2);
-    expect(events.emit).toHaveBeenCalledWith(KITCHEN_TICKET_CREATED, { id: "t1" });
+  it("announces each ticket on the event bus, and wakes the branch's printing PCs once", () => {
+    service.announce([{ id: "t1", branchId: "b" } as any, { id: "t2", branchId: "b" } as any]);
+    expect(events.emit).toHaveBeenCalledTimes(3);
+    expect(events.emit).toHaveBeenCalledWith(KITCHEN_TICKET_CREATED, { id: "t1", branchId: "b" });
+    expect(events.emit).toHaveBeenCalledWith(PRINT_QUEUED, { branchId: "b" });
   });
 
   it("queues a slip for each printer the tickets route to, in the same transaction", async () => {

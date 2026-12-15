@@ -9,10 +9,10 @@ import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticke
 import { OrderRepository } from "../../domain/repositories/order.repository";
 import { PrintJobRepository } from "../../domain/repositories/print-job.repository";
 import { routePrintJobs } from "../../domain/utils/print-routing.util";
-import { KITCHEN_TICKET_UPDATED } from "../kitchen-ticket.service";
+import { KITCHEN_TICKET_UPDATED, PRINT_QUEUED } from "../kitchen-ticket.service";
 
 /** Only an order the kitchen is still working has a slip worth printing: reprinting a finished one would have it cooked again. */
-const COOKING: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.PREPARING];
+export const COOKING: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.PREPARING];
 
 /**
  * Sends an order's latest kitchen ticket per station to the printers again: the slip was lost, jammed or never came out.
@@ -46,7 +46,8 @@ export class ReprintKitchenTicketsUsecase {
     if (jobs.length === 0) throw new BadRequestException(ORDER_ERROR_MESSAGES.NO_PRINTER_FOR_ORDER);
 
     await this.printJobRepository.createMany(jobs.map(job => ({ ...job, branchId: order.branchId, orderId })));
-    // The printing PC reloads its queue on a ticket event, so wake it.
+    this.eventEmitter.emit(PRINT_QUEUED, { branchId: order.branchId });
+    // Printing apps released before `print.queued` still wake on a ticket event.
     for (const ticket of tickets) this.eventEmitter.emit(KITCHEN_TICKET_UPDATED, ticket);
     return { jobs: jobs.length };
   }

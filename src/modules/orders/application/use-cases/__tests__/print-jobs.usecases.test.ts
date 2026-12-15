@@ -4,7 +4,7 @@ import { NotFoundException } from "../../../../../common/exceptions";
 import { buildAuthEntity } from "../../../../../common/testing";
 import { KitchenTicketRepository } from "../../../domain/repositories/kitchen-ticket.repository";
 import { PrintJobRepository } from "../../../domain/repositories/print-job.repository";
-import { KITCHEN_TICKET_UPDATED } from "../../kitchen-ticket.service";
+import { KITCHEN_TICKET_UPDATED, PRINT_QUEUED } from "../../kitchen-ticket.service";
 import { ClaimPrintJobUsecase, CompletePrintJobUsecase, FailPrintJobUsecase } from "../print-jobs.usecases";
 
 const authUser = buildAuthEntity();
@@ -68,9 +68,18 @@ describe("print job use cases", () => {
     expect(events.emit).not.toHaveBeenCalled();
   });
 
-  it("a failure records the error and releases the claim", async () => {
+  it("a failure records the error, releases the claim, and wakes the branch's other printing PCs", async () => {
     own();
+    jobs.fail.mockResolvedValue(true);
     await fail.execute("j", "claimant-1", "printer offline", authUser);
     expect(jobs.fail).toHaveBeenCalledWith("j", "claimant-1", "printer offline");
+    expect(events.emit).toHaveBeenCalledWith(PRINT_QUEUED, { branchId: authUser.branchId });
+  });
+
+  it("a failure from a device that held nothing wakes no one", async () => {
+    own();
+    jobs.fail.mockResolvedValue(false);
+    await fail.execute("j", "not-the-claimant", "printer offline", authUser);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 });

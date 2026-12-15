@@ -175,7 +175,7 @@ export class RestaurantOrderController {
   async retryFailedPrints(
     @Param("id", ParseUuidPipe) id: string,
     @AuthUser() authEntity: AuthEntity
-  ): Promise<IHttpResponse<{ jobs: number }>> {
+  ): Promise<IHttpResponse<{ jobs: number; held: number }>> {
     return buildHttpResponse(await this.retryFailedPrintJobsUsecase.execute(id, authEntity), ORDER_SUCCESS_MESSAGES.FAILED_PRINTS_RETRIED);
   }
 

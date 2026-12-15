@@ -18,7 +18,7 @@ import { KitchenStation } from "@prisma/client";
 import { SUBSCRIPTION_LOCKED_EVENT } from "../../../billing/domain/constants";
 import { DiningSessionService } from "../../../dining-sessions/application/dining-session.service";
 import { type IDiningSession, type IServiceRequest } from "../../../dining-sessions/domain/interfaces/dining-session.interface";
-import { KITCHEN_TICKET_CREATED, KITCHEN_TICKET_READY, KITCHEN_TICKET_UPDATED } from "../../application/kitchen-ticket.service";
+import { KITCHEN_TICKET_CREATED, KITCHEN_TICKET_READY, KITCHEN_TICKET_UPDATED, PRINT_QUEUED } from "../../application/kitchen-ticket.service";
 import { FetchSessionOrderUsecase } from "../../application/use-cases/fetch-session-order.usecase";
 import { type IKitchenTicket } from "../../domain/interfaces/kitchen-ticket.interface";
 import { type IOrderWithItems } from "../../domain/interfaces/order.interface";
@@ -74,6 +74,13 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @WebSocketServer()
   private readonly server!: Server;
+
+  /**
+   * Which restaurant each branch belongs to, learnt as staff subscribe. A ticket carries only its branch, and its rooms
+   * are named by both: knowing the name lets an event go to the room even while it has no live member, which is what
+   * connection state recovery replays to a phone or printing PC whose connection just blipped.
+   */
+  private readonly restaurantOfBranch = new Map<string, string>();
 
   constructor(
     private readonly diningSessionService: DiningSessionService,
@@ -134,6 +141,7 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.staffAccessPolicy.assertCanAccess(authEntity);
       // A socket watches one branch's pass at a time — switching branch must not keep the old one's tickets flowing.
       for (const room of client.rooms) if (room.endsWith(":orders")) await client.leave(room);
+      this.restaurantOfBranch.set(authEntity.branchId, authEntity.restaurantId);
       await client.join(restaurantQueueRoom(authEntity.restaurantId, authEntity.branchId));
       client.emit("subscribe:ok", { scope: "queue", restaurantId: authEntity.restaurantId, branchId: authEntity.branchId });
     } catch (error) {
@@ -161,6 +169,7 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
       await this.staffAccessPolicy.assertCanAccess(authEntity);
+      this.restaurantOfBranch.set(authEntity.branchId, authEntity.restaurantId);
       await client.join(stationRoom(authEntity.restaurantId, authEntity.branchId, payload.station));
       client.emit("subscribe:ok", { scope: "station", station: payload.station, branchId: authEntity.branchId });
     } catch (error) {
@@ -217,9 +226,27 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.emitToStation(ticket, KITCHEN_TICKET_READY);
   }
 
+  /** Slips are waiting on a branch: its printing PCs (on the pass's room) read the queue. */
+  @OnEvent(PRINT_QUEUED)
+  handlePrintQueued({ branchId }: { branchId: string }): void {
+    const restaurantId = this.restaurantOfBranch.get(branchId);
+    if (restaurantId) {
+      this.server.to(restaurantQueueRoom(restaurantId, branchId)).emit(PRINT_QUEUED, {});
+      return;
+    }
+    // Not learnt yet (no one on that branch has subscribed since a restart): the pass rooms with a live member, by name.
+    const rooms = [...this.server.sockets.adapter.rooms.keys()].filter(room => room.endsWith(`:branch:${branchId}:orders`));
+    for (const room of rooms) this.server.to(room).emit(PRINT_QUEUED, {});
+  }
+
   private emitToStation(ticket: IKitchenTicket, event: string): void {
-    // A ticket row carries its branch, not its restaurant — the room name needs both. The pass
-    // (queue room) hears it too, to warn when the station never acknowledges.
+    // The station's room, and the pass (queue room) to warn when the station never acknowledges.
+    const restaurantId = this.restaurantOfBranch.get(ticket.branchId);
+    if (restaurantId) {
+      this.server.to(stationRoom(restaurantId, ticket.branchId, ticket.station)).to(restaurantQueueRoom(restaurantId, ticket.branchId)).emit(event, ticket);
+      return;
+    }
+    // Not learnt yet (no one on that branch has subscribed since a restart): the rooms with a live member, by name.
     const rooms = [...this.server.sockets.adapter.rooms.keys()].filter(
       room => room.endsWith(`:branch:${ticket.branchId}:station:${ticket.station}`) || room.endsWith(`:branch:${ticket.branchId}:orders`)
     );
@@ -230,6 +257,12 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @OnEvent("session.ended")
   handleSessionEnded(session: IDiningSession): void {
     this.server.to(sessionRoom(session.id)).emit("session.ended", session);
+  }
+
+  /** A bill was taken on a table's visit — passes drop their cached "already paid" quantities for it and re-read on demand. */
+  @OnEvent("session.billed")
+  handleSessionBilled({ restaurantId, branchId, sessionId }: { restaurantId: string; branchId: string; sessionId: string }): void {
+    this.server.to(restaurantQueueRoom(restaurantId, branchId)).emit("session.billed", { sessionId });
   }
 
   /** A diner asked for a waiter or the bill (or staff cleared it) — every pass tab on that branch updates at once. */
