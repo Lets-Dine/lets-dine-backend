@@ -205,6 +205,9 @@ class OrderRepositoryImpl implements OrderRepository {
                    'notes', oi.notes,
                    'status', oi.status,
                    'statusUpdatedAt', oi.status_updated_at,
+                   'preparingAt', oi.preparing_at,
+                   'readyAt', oi.ready_at,
+                   'servedAt', oi.served_at,
                    'addOns', COALESCE(item_add_ons.rows, '[]'::json)
                  )
                  ORDER BY oi.created_at ASC
@@ -237,7 +240,13 @@ class OrderRepositoryImpl implements OrderRepository {
     // top-level column above, it arrives as a plain string and needs converting by hand.
     return rows.map(row => ({
       ...row,
-      items: row.items.map(item => ({ ...item, statusUpdatedAt: new Date(item.statusUpdatedAt) })),
+      items: row.items.map(item => ({
+        ...item,
+        statusUpdatedAt: new Date(item.statusUpdatedAt),
+        preparingAt: item.preparingAt ? new Date(item.preparingAt) : null,
+        readyAt: item.readyAt ? new Date(item.readyAt) : null,
+        servedAt: item.servedAt ? new Date(item.servedAt) : null,
+      })),
     }));
   }
 
@@ -323,7 +332,14 @@ class OrderRepositoryImpl implements OrderRepository {
     options?: { tx?: PrismaTransaction; from?: OrderItemStatus }
   ): Promise<IOrderWithItems> {
     const prisma = options?.tx ?? this.prisma;
-    const data = { status, statusUpdatedAt: new Date() };
+    const now = new Date();
+    const data = {
+      status,
+      statusUpdatedAt: now,
+      ...(status === "PREPARING" ? { preparingAt: now } : {}),
+      ...(status === "READY" ? { readyAt: now } : {}),
+      ...(status === "SERVED" ? { servedAt: now } : {}),
+    };
     if (options?.from) {
       const { count } = await prisma.orderItem.updateMany({ where: { id: itemId, status: options.from }, data });
       if (count === 0) throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_INVALID_TRANSITION);
@@ -337,9 +353,10 @@ class OrderRepositoryImpl implements OrderRepository {
 
   async markReadyItemsServed(orderId: string, options?: { tx?: PrismaTransaction }): Promise<void> {
     const prisma = options?.tx ?? this.prisma;
+    const now = new Date();
     await prisma.orderItem.updateMany({
       where: { orderId, status: "READY" },
-      data: { status: "SERVED", statusUpdatedAt: new Date() },
+      data: { status: "SERVED", statusUpdatedAt: now, servedAt: now },
     });
   }
 

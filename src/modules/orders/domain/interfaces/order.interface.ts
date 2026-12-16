@@ -22,6 +22,9 @@ export interface IOrderItem {
   notes: string;
   status: OrderItemStatus;
   statusUpdatedAt: Date;
+  preparingAt: Date | null;
+  readyAt: Date | null;
+  servedAt: Date | null;
   addOns: IOrderItemAddOn[];
   /** The selected DishVariant, if the dish had any — null otherwise. Snapshots, same reasoning as dishNameSnapshot. */
   variantId: string | null;

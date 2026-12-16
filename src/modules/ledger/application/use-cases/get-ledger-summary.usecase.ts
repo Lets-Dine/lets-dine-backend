@@ -20,10 +20,11 @@ export class GetLedgerSummaryUsecase {
       if (live.length > 0) {
         const cashOpening = live.filter(a => a.type === MoneyAccountType.CASH).reduce((s, a) => s + (a.openingBalance ?? 0), 0);
         const bankOpening = live.filter(a => a.type !== MoneyAccountType.CASH).reduce((s, a) => s + (a.openingBalance ?? 0), 0);
+        const closedAt = await this.ledgerRepository.findBranchCreatedAt(authEntity.branchId);
         last = await this.ledgerRepository.createClose(
           {
             ...scope,
-            closedAt: new Date(),
+            closedAt,
             closedBy: authEntity.sub,
             closedByName: authEntity.name,
             opening: 0,
