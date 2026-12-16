@@ -52,7 +52,9 @@ import KitchenTicketRepositoryImpl from "./infrastructure/repositories/kitchen-t
 import OrderRepositoryImpl from "./infrastructure/repositories/order.repository.impl";
 import { KitchenTicketController } from "./interfaces/http/kitchen-ticket.controller";
 import { OrderController } from "./interfaces/http/order.controller";
+import { RealtimeSyncController } from "./interfaces/http/realtime-sync.controller";
 import { RestaurantOrderController } from "./interfaces/http/restaurant-order.controller";
+import { RealtimeOutboxService } from "./application/realtime-outbox.service";
 import { OrdersGateway } from "./interfaces/ws/orders.gateway";
 import { BillingModule } from "../billing/billing.module";
 
@@ -75,7 +77,7 @@ import { BillingModule } from "../billing/billing.module";
     InventoryModule,
     PrintersModule,
   ],
-  controllers: [OrderController, RestaurantOrderController, KitchenTicketController, PrintJobController],
+  controllers: [OrderController, RestaurantOrderController, KitchenTicketController, PrintJobController, RealtimeSyncController],
   providers: [
     CreateOrderUsecase,
     CreateStaffOrderUsecase,
@@ -113,6 +115,7 @@ import { BillingModule } from "../billing/billing.module";
     OrderRepositoryImpl,
     { provide: OrderRepository, useExisting: OrderRepositoryImpl },
     OrdersGateway,
+    RealtimeOutboxService,
   ],
   exports: [{ provide: OrderRepository, useExisting: OrderRepositoryImpl }, KitchenTicketService],
 })

@@ -1,0 +1,14 @@
+/// Append-only outbox for realtime events so serverless/polling clients can catch up via cursor sync.
+model RealtimeEvent {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  /// Target room key: `branch:{branchId}:orders`, `branch:{branchId}:station:{station}`, or `session:{sessionId}`.
+  scope     String   @map("scope")
+  event     String   @map("event")
+  payload   Json     @map("payload")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([scope, id])
+  @@index([createdAt])
+  @@map("realtime_events")
+  @@schema("public")
+}

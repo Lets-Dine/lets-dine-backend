@@ -6,6 +6,10 @@ export class RequestLoggerMiddleware implements NestMiddleware {
   private readonly logger = new Logger("HTTP");
 
   use(req: Request, res: Response, next: NextFunction): void {
+    if (/\/sync(\?|$)/.test(req.originalUrl)) {
+      next();
+      return;
+    }
     const start = Date.now();
 
     res.on("finish", () => {
