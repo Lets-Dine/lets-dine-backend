@@ -147,6 +147,8 @@ class KitchenTicketRepositoryImpl implements KitchenTicketRepository {
         orderId: data.orderId,
         station: data.station,
         number: ticketSeq,
+        ...(data.acknowledgedAt !== undefined && { acknowledgedAt: data.acknowledgedAt }),
+        ...(data.readyAt !== undefined && { readyAt: data.readyAt }),
         lines: { create: data.lines },
       },
       include: { lines: true },

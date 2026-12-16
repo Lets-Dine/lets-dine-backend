@@ -492,42 +492,125 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
   async fetchPrepTimes(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IPrepTime> {
     const prisma = options?.tx ?? this.prisma;
 
-    // An item keeps only its latest status time, so only lines still at READY say when they became ready:
-    // dishes waiting at the pass, and delivery lines (which never reach SERVED).
+    // Measured from per-dish stage timestamps (preparing_at, ready_at, served_at), falling back to
+    // status_updated_at on still-READY legacy lines that predate those columns.
     const lines = Prisma.sql`
       SELECT oi.dish_id, oi.dish_name_snapshot AS name,
-             EXTRACT(EPOCH FROM (oi.status_updated_at - o.accepted_at)) / 60.0 AS minutes
+             CASE
+               WHEN COALESCE(oi.ready_at, CASE WHEN oi.status = ${OrderItemStatus.READY}::"OrderItemStatus" THEN oi.status_updated_at END) IS NOT NULL
+                AND COALESCE(oi.preparing_at, o.accepted_at) IS NOT NULL
+                AND COALESCE(oi.ready_at, CASE WHEN oi.status = ${OrderItemStatus.READY}::"OrderItemStatus" THEN oi.status_updated_at END) >= COALESCE(oi.preparing_at, o.accepted_at)
+               THEN EXTRACT(EPOCH FROM (COALESCE(oi.ready_at, CASE WHEN oi.status = ${OrderItemStatus.READY}::"OrderItemStatus" THEN oi.status_updated_at END) - COALESCE(oi.preparing_at, o.accepted_at))) / 60.0
+             END AS prep_min,
+             CASE
+               WHEN oi.preparing_at IS NOT NULL AND oi.preparing_at >= oi.created_at
+               THEN EXTRACT(EPOCH FROM (oi.preparing_at - oi.created_at)) / 60.0
+             END AS placed_to_prep,
+             CASE
+               WHEN oi.preparing_at IS NOT NULL AND oi.ready_at IS NOT NULL AND oi.ready_at >= oi.preparing_at
+               THEN EXTRACT(EPOCH FROM (oi.ready_at - oi.preparing_at)) / 60.0
+             END AS prep_to_ready,
+             CASE
+               WHEN oi.ready_at IS NOT NULL AND oi.served_at IS NOT NULL AND oi.served_at >= oi.ready_at
+               THEN EXTRACT(EPOCH FROM (oi.served_at - oi.ready_at)) / 60.0
+             END AS ready_to_served,
+             CASE
+               WHEN oi.served_at IS NOT NULL AND oi.served_at >= oi.created_at
+               THEN EXTRACT(EPOCH FROM (oi.served_at - oi.created_at)) / 60.0
+             END AS placed_to_served
       FROM orders o
       JOIN order_items oi ON oi.order_id = o.id
       WHERE ${this.scopeSql("o", scope)}
         AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
-        AND o.accepted_at IS NOT NULL
-        AND oi.status = ${OrderItemStatus.READY}::"OrderItemStatus"
-        AND oi.status_updated_at >= o.accepted_at
+        AND oi.status <> ${OrderItemStatus.CANCELLED}::"OrderItemStatus"
         AND o.created_at >= ${range.from} AND o.created_at < ${range.to}`;
 
-    const [overall, slowest] = await Promise.all([
-      prisma.$queryRaw<{ average: number | null; p90: number | null; samples: number }[]>`
+    const [overall, orderTotals, slowest] = await Promise.all([
+      prisma.$queryRaw<
+        {
+          average: number | null;
+          p90: number | null;
+          samples: number;
+          placed_to_prep_avg: number | null;
+          placed_to_prep_n: number;
+          prep_to_ready_avg: number | null;
+          prep_to_ready_n: number;
+          ready_to_served_avg: number | null;
+          ready_to_served_n: number;
+          placed_to_served_avg: number | null;
+          placed_to_served_n: number;
+        }[]
+      >`
         WITH lines AS (${lines})
-        SELECT AVG(minutes)::float8 AS average,
-               (percentile_disc(0.9) WITHIN GROUP (ORDER BY minutes))::float8 AS p90,
-               COUNT(*)::int AS samples
+        SELECT AVG(prep_min)::float8 AS average,
+               (percentile_disc(0.9) WITHIN GROUP (ORDER BY prep_min) FILTER (WHERE prep_min IS NOT NULL))::float8 AS p90,
+               COUNT(prep_min)::int AS samples,
+               AVG(placed_to_prep)::float8 AS placed_to_prep_avg,
+               COUNT(placed_to_prep)::int AS placed_to_prep_n,
+               AVG(prep_to_ready)::float8 AS prep_to_ready_avg,
+               COUNT(prep_to_ready)::int AS prep_to_ready_n,
+               AVG(ready_to_served)::float8 AS ready_to_served_avg,
+               COUNT(ready_to_served)::int AS ready_to_served_n,
+               AVG(placed_to_served)::float8 AS placed_to_served_avg,
+               COUNT(placed_to_served)::int AS placed_to_served_n
         FROM lines`,
-      prisma.$queryRaw<{ dish_id: string; name: string; average: number; samples: number }[]>`
+      prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+        SELECT AVG(EXTRACT(EPOCH FROM (o.completed_at - o.created_at)) / 60.0)::float8 AS avg,
+               COUNT(*)::int AS n
+        FROM orders o
+        WHERE ${this.scopeSql("o", scope)}
+          AND o.status = ${OrderStatus.COMPLETED}::"OrderStatus"
+          AND o.completed_at IS NOT NULL
+          AND o.completed_at >= o.created_at
+          AND o.created_at >= ${range.from} AND o.created_at < ${range.to}`,
+      prisma.$queryRaw<
+        {
+          dish_id: string;
+          name: string;
+          average: number;
+          samples: number;
+          placed_to_prep: number | null;
+          prep_to_ready: number | null;
+          ready_to_served: number | null;
+        }[]
+      >`
         WITH lines AS (${lines})
-        SELECT dish_id::text AS dish_id, MIN(name) AS name, AVG(minutes)::float8 AS average, COUNT(*)::int AS samples
+        SELECT dish_id::text AS dish_id,
+               MIN(name) AS name,
+               AVG(prep_min)::float8 AS average,
+               COUNT(prep_min)::int AS samples,
+               AVG(placed_to_prep)::float8 AS placed_to_prep,
+               AVG(prep_to_ready)::float8 AS prep_to_ready,
+               AVG(ready_to_served)::float8 AS ready_to_served
         FROM lines
+        WHERE prep_min IS NOT NULL
         GROUP BY dish_id
-        HAVING COUNT(*) >= 2
+        HAVING COUNT(prep_min) >= 1
         ORDER BY average DESC
         LIMIT 5`,
     ]);
 
+    const row = overall[0];
     return {
-      averageMinutes: overall[0]?.average ?? null,
-      p90Minutes: overall[0]?.p90 ?? null,
-      samples: overall[0]?.samples ?? 0,
-      slowest: slowest.map(row => ({ dishId: row.dish_id, name: row.name, averageMinutes: row.average, samples: row.samples })),
+      averageMinutes: row?.average ?? null,
+      p90Minutes: row?.p90 ?? null,
+      samples: row?.samples ?? 0,
+      stages: {
+        placedToPreparing: { averageMinutes: row?.placed_to_prep_avg ?? null, samples: row?.placed_to_prep_n ?? 0 },
+        preparingToReady: { averageMinutes: row?.prep_to_ready_avg ?? null, samples: row?.prep_to_ready_n ?? 0 },
+        readyToServed: { averageMinutes: row?.ready_to_served_avg ?? null, samples: row?.ready_to_served_n ?? 0 },
+        placedToServed: { averageMinutes: row?.placed_to_served_avg ?? null, samples: row?.placed_to_served_n ?? 0 },
+        placedToCompleted: { averageMinutes: orderTotals[0]?.avg ?? null, samples: orderTotals[0]?.n ?? 0 },
+      },
+      slowest: slowest.map(d => ({
+        dishId: d.dish_id,
+        name: d.name,
+        averageMinutes: d.average,
+        samples: d.samples,
+        placedToPreparingMinutes: d.placed_to_prep,
+        preparingToReadyMinutes: d.prep_to_ready,
+        readyToServedMinutes: d.ready_to_served,
+      })),
     };
   }
 

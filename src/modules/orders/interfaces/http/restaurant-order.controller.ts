@@ -8,6 +8,7 @@ import { AdvanceOrderItemStatusDto } from "../../application/dto/advance-order-i
 import { CancelOrderDto } from "../../application/dto/cancel-order.dto";
 import { CreateStaffOrderDto } from "../../application/dto/create-staff-order.dto";
 import { FetchOrdersDto } from "../../application/dto/fetch-orders.dto";
+import { MoveOrderItemDto } from "../../application/dto/move-order-item.dto";
 import { UpdateOrderCustomerDto } from "../../application/dto/update-order-customer.dto";
 import { UpdateOrderStatusDto } from "../../application/dto/update-order-status.dto";
 import { AddOrderItemUsecase } from "../../application/use-cases/add-order-item.usecase";
@@ -17,6 +18,7 @@ import { CreateStaffOrderUsecase } from "../../application/use-cases/create-staf
 import { FetchAllOrdersUsecase } from "../../application/use-cases/fetch-all-orders.usecase";
 import { FetchOrderByIdUsecase, IOrderKitchenTicket } from "../../application/use-cases/fetch-order-by-id.usecase";
 import { FetchOrdersBySessionUsecase } from "../../application/use-cases/fetch-orders-by-session.usecase";
+import { IMoveOrderItemResult, MoveOrderItemUsecase } from "../../application/use-cases/move-order-item.usecase";
 import { RetryFailedPrintJobsUsecase } from "../../application/use-cases/print-jobs.usecases";
 import { ReprintKitchenTicketsUsecase } from "../../application/use-cases/reprint-kitchen-tickets.usecase";
 import { RemoveOrderItemUsecase } from "../../application/use-cases/remove-order-item.usecase";
@@ -38,6 +40,7 @@ export class RestaurantOrderController {
     private readonly cancelOrderUsecase: CancelOrderUsecase,
     private readonly addOrderItemUsecase: AddOrderItemUsecase,
     private readonly removeOrderItemUsecase: RemoveOrderItemUsecase,
+    private readonly moveOrderItemUsecase: MoveOrderItemUsecase,
     private readonly advanceOrderItemStatusUsecase: AdvanceOrderItemStatusUsecase,
     private readonly settleTableUsecase: SettleTableUsecase,
     private readonly deliverOrderUsecase: DeliverOrderUsecase,
@@ -201,6 +204,20 @@ export class RestaurantOrderController {
   ): Promise<IHttpResponse<IOrderWithItems>> {
     const order = await this.removeOrderItemUsecase.execute(orderId, itemId, authEntity);
     return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_ITEM_REMOVED);
+  }
+
+  @Post("/:orderId/items/:itemId/move")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async moveItem(
+    @Param("orderId", ParseUuidPipe) orderId: string,
+    @Param("itemId", ParseUuidPipe) itemId: string,
+    @Body() dto: MoveOrderItemDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IMoveOrderItemResult>> {
+    const moved = await this.moveOrderItemUsecase.execute(orderId, itemId, dto, authEntity);
+    return buildHttpResponse(moved, ORDER_SUCCESS_MESSAGES.ORDER_ITEM_MOVED);
   }
 
   @Patch("/:orderId/items/:itemId/status")

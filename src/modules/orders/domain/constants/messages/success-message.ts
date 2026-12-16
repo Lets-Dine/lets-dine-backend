@@ -17,6 +17,7 @@ export const ORDER_SUCCESS_MESSAGES = {
   KITCHEN_TICKET_ACKNOWLEDGED: { key: "KITCHEN_TICKET_ACKNOWLEDGED", message: "Ticket acknowledged" },
   ORDER_ITEM_ADDED: { key: "ORDER_ITEM_ADDED", message: "Item added" },
   ORDER_ITEM_REMOVED: { key: "ORDER_ITEM_REMOVED", message: "Item removed" },
+  ORDER_ITEM_MOVED: { key: "ORDER_ITEM_MOVED", message: "Item moved to table" },
   ORDER_ITEM_STATUS_UPDATED: { key: "ORDER_ITEM_STATUS_UPDATED", message: "Item status updated successfully" },
   ORDER_ITEM_CANCELLED: { key: "ORDER_ITEM_CANCELLED", message: "Item cancelled" },
   TABLE_SETTLED: { key: "TABLE_SETTLED", message: "Table settled up" },

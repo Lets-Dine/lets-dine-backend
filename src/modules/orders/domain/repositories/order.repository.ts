@@ -108,6 +108,12 @@ export abstract class OrderRepository {
   /** §21 — every order a table placed during one visit, items and all, in a single round trip. */
   /** Whether a split-by-item bill already covers this order's lines (or just one line). Those must stay as billed. */
   abstract hasBilledItems(where: { orderId?: string; itemId?: string }, options?: { tx?: PrismaTransaction }): Promise<boolean>;
+  /** Whether a whole-table payment (not scoped to individual order lines) already exists on this session. */
+  abstract hasWholeTablePayment(sessionId: string, options?: { tx?: PrismaTransaction }): Promise<boolean>;
+  /** Moves an existing order line row to another order, preserving its id, timestamps, and stock/ticket links. */
+  abstract reparentItem(itemId: string, targetOrderId: string, options: { tx: PrismaTransaction }): Promise<void>;
+  /** Splits `moveQty` off a PENDING line onto another order, preserving original placement timestamp and snapshots. */
+  abstract splitPendingItem(itemId: string, targetOrderId: string, moveQty: number, options: { tx: PrismaTransaction }): Promise<void>;
   /** Takes the table's row lock — the one end/start-session already use — so a payment and an order edit on the same table never interleave. */
   abstract lockTable(tableId: string, options: { tx: PrismaTransaction }): Promise<void>;
   /** Re-seats every order of one visit: onto another visit's bill, or just under another table when the visit itself moves. */

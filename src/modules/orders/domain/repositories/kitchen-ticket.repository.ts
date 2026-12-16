@@ -8,6 +8,8 @@ export interface IKitchenTicketCreate {
   orderId: string;
   station: KitchenStation;
   lines: Omit<TicketLineDraft, "station">[];
+  acknowledgedAt?: Date | null;
+  readyAt?: Date | null;
 }
 
 export abstract class KitchenTicketRepository {

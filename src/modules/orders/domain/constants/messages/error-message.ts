@@ -36,6 +36,22 @@ export const ORDER_ERROR_MESSAGES = {
   },
   ITEM_NOT_FOUND: { key: "ORDER_ITEM_NOT_FOUND", message: "That item is no longer on the bill" },
   ITEM_BILLED: { key: "ORDER_ITEM_BILLED", message: "That item is already on a paid part of a split bill" },
+  MOVE_SAME_TABLE: { key: "ORDER_MOVE_SAME_TABLE", message: "Choose a different table to move this dish to" },
+  MOVE_DINE_IN_ONLY: { key: "ORDER_MOVE_DINE_IN_ONLY", message: "Only open, unpaid dine-in table items can be moved between tables" },
+  MOVE_NOT_ALLOWED: {
+    key: "ORDER_MOVE_NOT_ALLOWED",
+    message: "Only a manager can move food the kitchen has already started",
+  },
+  MOVE_SESSION_PAID: {
+    key: "ORDER_MOVE_SESSION_PAID",
+    message: "Can't move a dish when either table already has a whole-table payment",
+  },
+  MOVE_PARTIAL_STARTED: {
+    key: "ORDER_MOVE_PARTIAL_STARTED",
+    message: "Only unstarted items can be split by quantity — move the whole line instead",
+  },
+  MOVE_INVALID_QUANTITY: { key: "ORDER_MOVE_INVALID_QUANTITY", message: "Quantity to move must be between 1 and the item's quantity" },
+  MOVE_ITEM_CANCELLED: { key: "ORDER_MOVE_ITEM_CANCELLED", message: "Cancelled items cannot be moved" },
   NO_OPEN_ORDERS: { key: "ORDER_NO_OPEN_ORDERS", message: "This table has no open orders to settle" },
   /** §20 — once an order is accepted, its status only ever moves by advancing items. */
   STATUS_FOLLOWS_ITEMS: {

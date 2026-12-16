@@ -290,6 +290,46 @@ class OrderRepositoryImpl implements OrderRepository {
     return (await prisma.paymentItem.count({ where: { orderItemId: { in: ids } } })) > 0;
   }
 
+  async hasWholeTablePayment(sessionId: string, options?: { tx?: PrismaTransaction }): Promise<boolean> {
+    const prisma = options?.tx ?? this.prisma;
+    return (await prisma.paymentItem.count({ where: { orderItemId: null, payment: { sessionId } } })) > 0;
+  }
+
+  async reparentItem(itemId: string, targetOrderId: string, options: { tx: PrismaTransaction }): Promise<void> {
+    await options.tx.orderItem.update({ where: { id: itemId }, data: { orderId: targetOrderId } });
+  }
+
+  async splitPendingItem(itemId: string, targetOrderId: string, moveQty: number, options: { tx: PrismaTransaction }): Promise<void> {
+    const source = await options.tx.orderItem.findUniqueOrThrow({ where: { id: itemId }, include: { addOns: true } });
+    await options.tx.orderItem.update({ where: { id: itemId }, data: { quantity: source.quantity - moveQty } });
+    await options.tx.orderItem.create({
+      data: {
+        orderId: targetOrderId,
+        dishId: source.dishId,
+        dishNameSnapshot: source.dishNameSnapshot,
+        imageUrlSnapshot: source.imageUrlSnapshot,
+        variantId: source.variantId,
+        variantNameSnapshot: source.variantNameSnapshot,
+        variantPriceSnapshot: source.variantPriceSnapshot,
+        unitPrice: source.unitPrice,
+        comboSnapshot: source.comboSnapshot === null ? undefined : (source.comboSnapshot as Prisma.InputJsonValue),
+        quantity: moveQty,
+        notes: source.notes,
+        status: source.status,
+        createdAt: source.createdAt,
+        addOns: source.addOns.length
+          ? {
+              create: source.addOns.map(a => ({
+                addOnId: a.addOnId,
+                nameSnapshot: a.nameSnapshot,
+                priceSnapshot: a.priceSnapshot,
+              })),
+            }
+          : undefined,
+      },
+    });
+  }
+
   async findOpenBySessionId(sessionId: string, restaurantId: string, options?: OrderFetchOptions): Promise<IOrderWithItems[]> {
     const prisma = options?.tx ?? this.prisma;
     const orders = await prisma.order.findMany({

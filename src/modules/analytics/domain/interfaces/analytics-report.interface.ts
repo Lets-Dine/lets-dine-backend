@@ -63,12 +63,32 @@ export interface ITableTurnover {
   averageMinutes: number | null;
 }
 
+export interface IStageDuration {
+  averageMinutes: number | null;
+  samples: number;
+}
+
 export interface IPrepTime {
   averageMinutes: number | null;
   /** 9 in 10 dishes were ready within this. */
   p90Minutes: number | null;
   samples: number;
-  slowest: { dishId: string; name: string; averageMinutes: number; samples: number }[];
+  stages?: {
+    placedToPreparing: IStageDuration;
+    preparingToReady: IStageDuration;
+    readyToServed: IStageDuration;
+    placedToServed: IStageDuration;
+    placedToCompleted: IStageDuration;
+  };
+  slowest: {
+    dishId: string;
+    name: string;
+    averageMinutes: number;
+    samples: number;
+    placedToPreparingMinutes?: number | null;
+    preparingToReadyMinutes?: number | null;
+    readyToServedMinutes?: number | null;
+  }[];
 }
 
 /** One dish on the menu (or sold in the window), before ranking. */

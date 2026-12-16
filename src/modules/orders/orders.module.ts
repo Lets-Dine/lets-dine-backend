@@ -36,6 +36,7 @@ import { FetchOrderByIdUsecase } from "./application/use-cases/fetch-order-by-id
 import { FetchOrdersBySessionUsecase } from "./application/use-cases/fetch-orders-by-session.usecase";
 import { FetchSessionOrderUsecase } from "./application/use-cases/fetch-session-order.usecase";
 import { FetchSessionOrdersUsecase } from "./application/use-cases/fetch-session-orders.usecase";
+import { MoveOrderItemUsecase } from "./application/use-cases/move-order-item.usecase";
 import { RemoveOrderItemUsecase } from "./application/use-cases/remove-order-item.usecase";
 import { DeliverOrderUsecase } from "./application/use-cases/deliver-order.usecase";
 import { SettleTableUsecase } from "./application/use-cases/settle-table.usecase";
@@ -88,6 +89,7 @@ import { BillingModule } from "../billing/billing.module";
     CancelOrderUsecase,
     AddOrderItemUsecase,
     RemoveOrderItemUsecase,
+    MoveOrderItemUsecase,
     AdvanceOrderItemStatusUsecase,
     CancelOrderItemUsecase,
     SettleTableUsecase,
