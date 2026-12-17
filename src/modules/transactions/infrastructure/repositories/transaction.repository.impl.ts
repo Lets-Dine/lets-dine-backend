@@ -87,10 +87,10 @@ class TransactionRepositoryImpl implements TransactionRepository {
       deliverySettlementId: null,
       ...(kinds && { kind: { in: kinds } }),
       ...(f.category && { category: f.category }),
-      ...(between(f) && { createdAt: between(f) }),
+      ...(between(f) && { transactionDate: between(f) }),
     };
     const [found, count] = await Promise.all([
-      this.prisma.expense.findMany({ where, take, orderBy: { createdAt: "desc" } }),
+      this.prisma.expense.findMany({ where, take, orderBy: { transactionDate: "desc" } }),
       this.prisma.expense.count({ where }),
     ]);
     const rows = found.map((e): ITransaction => {
@@ -108,7 +108,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
         paidAmount: e.amount,
         outstandingAmount: 0,
         paymentStatus: PaymentStatus.PAID,
-        transactionDate: e.createdAt,
+        transactionDate: e.transactionDate,
         dueDate: null,
         counterparty: null,
         source: { type: "EXPENSE", id: e.id },

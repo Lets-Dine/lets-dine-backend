@@ -29,6 +29,13 @@ describe("CreateExpenseUsecase", () => {
     expect(repo.createExpense.mock.calls[0][0]).toMatchObject({ accountId: null, toAccountId: null, method: PaymentMethod.CASH });
   });
 
+  it("forwards a backdated transactionDate when provided", async () => {
+    const { repo, usecase } = build();
+    const past = "2026-12-10T12:00:00.000Z";
+    await usecase.execute({ ...base, kind: ExpenseKind.EXPENSE, transactionDate: past }, authUser);
+    expect(repo.createExpense.mock.calls[0][0].transactionDate).toEqual(new Date(past));
+  });
+
   it("an off-cash account takes an off-cash method, so the row agrees with the account", async () => {
     const { repo, usecase } = build();
     await usecase.execute({ ...base, kind: ExpenseKind.EXPENSE, method: PaymentMethod.CASH, accountId: "bank" }, authUser);

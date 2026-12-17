@@ -19,6 +19,8 @@ export interface IExpenseCreate {
   method: PaymentMethod;
   category: string;
   note: string;
+  /** When it actually happened, for a late-entered income or expense. Defaults to now. */
+  transactionDate?: Date;
   createdBy: string;
   createdByName: string;
   /** Set by a courier settlement posting its rows, so they stay tied to it. */

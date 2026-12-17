@@ -25,6 +25,7 @@ export class CreateExpenseUsecase {
       amount: dto.amount,
       category: dto.category,
       note: dto.note,
+      ...(dto.transactionDate ? { transactionDate: new Date(dto.transactionDate) } : {}),
       method: placed.method,
       accountId: placed.accountId,
       toAccountId: placed.toAccountId,

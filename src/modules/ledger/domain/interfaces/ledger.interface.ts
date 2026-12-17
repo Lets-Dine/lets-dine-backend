@@ -10,6 +10,7 @@ export interface IExpense {
   category: string;
   note: string;
   createdAt: Date;
+  transactionDate: Date;
   createdBy: string | null;
   createdByName: string | null;
   /** Set when a courier settlement posted this row; the cash book cannot delete it. */

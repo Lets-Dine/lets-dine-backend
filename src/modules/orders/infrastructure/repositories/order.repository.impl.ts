@@ -376,8 +376,10 @@ class OrderRepositoryImpl implements OrderRepository {
     const data = {
       status,
       statusUpdatedAt: now,
-      ...(status === "PREPARING" ? { preparingAt: now } : {}),
-      ...(status === "READY" ? { readyAt: now } : {}),
+      ...(status === "PREPARING" && options?.from !== "READY" ? { preparingAt: now } : {}),
+      ...(status === "PREPARING" && options?.from === "READY" ? { readyAt: null } : {}),
+      ...(status === "READY" && options?.from !== "SERVED" ? { readyAt: now } : {}),
+      ...(status === "READY" && options?.from === "SERVED" ? { servedAt: null } : {}),
       ...(status === "SERVED" ? { servedAt: now } : {}),
     };
     if (options?.from) {

@@ -2,15 +2,15 @@ import { OrderItemStatus, OrderType } from "@prisma/client";
 import { IOrderItem } from "../interfaces/order.interface";
 
 /**
- * §20 — the unit that actually moves through the kitchen. One line advances forward, and a served
- * or cancelled line never moves again. The one step back is PREPARING → PENDING, for a start tapped
- * by mistake: once a line is plated it is food, so READY and later cannot be undone.
+ * §20 — the unit that actually moves through the kitchen. One line advances forward, and a
+ * cancelled line never moves again. Two steps back are allowed for mistakes: PREPARING → PENDING
+ * (before plating) and SERVED → READY (marked served by mistake).
  */
 const ALLOWED_ITEM_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
   [OrderItemStatus.PENDING]: [OrderItemStatus.PREPARING, OrderItemStatus.CANCELLED],
   [OrderItemStatus.PREPARING]: [OrderItemStatus.READY, OrderItemStatus.PENDING],
-  [OrderItemStatus.READY]: [OrderItemStatus.SERVED],
-  [OrderItemStatus.SERVED]: [],
+  [OrderItemStatus.READY]: [OrderItemStatus.SERVED, OrderItemStatus.PREPARING],
+  [OrderItemStatus.SERVED]: [OrderItemStatus.READY],
   [OrderItemStatus.CANCELLED]: [],
 };
 
@@ -36,7 +36,9 @@ export class OrderItemEntity {
    */
   nextStatuses(): OrderItemStatus[] {
     const allowed = ALLOWED_ITEM_TRANSITIONS[this.item.status];
-    if (this.orderType === OrderType.DELIVERY) return allowed.filter(status => status !== OrderItemStatus.SERVED);
+    if (this.orderType === OrderType.DELIVERY) {
+      return allowed.filter(status => status !== OrderItemStatus.SERVED && !(this.item.status === OrderItemStatus.SERVED && status === OrderItemStatus.READY));
+    }
     return allowed;
   }
 

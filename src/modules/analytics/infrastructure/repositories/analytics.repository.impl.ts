@@ -788,7 +788,7 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
           AND (${branchIds}::uuid[] IS NULL OR branch_id = ANY(${branchIds}::uuid[]))
           AND kind = 'EXPENSE'
           AND lower(trim(category)) NOT IN ('stock', 'refund')
-          AND created_at >= ${range.from} AND created_at < ${range.to}
+          AND transaction_date >= ${range.from} AND transaction_date < ${range.to}
         GROUP BY lower(trim(category))
         ORDER BY SUM(amount) DESC`,
     ]);

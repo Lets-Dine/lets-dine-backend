@@ -25,6 +25,8 @@ model Expense {
   category             String        @map("category")
   note                 String        @default("") @map("note")
   createdAt            DateTime      @default(now()) @map("created_at")
+  /// When the income or expense actually happened. Defaults to `createdAt` (entry time); backdated entries keep `createdAt` for cash-up integrity.
+  transactionDate      DateTime      @default(now()) @map("transaction_date")
   createdBy            String?       @map("created_by") @db.Uuid
   createdByName        String?       @map("created_by_name")
   /// Set when a courier settlement posted this row. Such rows belong to that settlement, so the cash book cannot delete them.
@@ -52,6 +54,7 @@ model Expense {
 
   @@unique([recurringExpenseId, recurringDueOn])
   @@index([branchId, createdAt])
+  @@index([branchId, transactionDate])
   @@index([deliverySettlementId])
   @@index([accountId])
   @@map("expenses")

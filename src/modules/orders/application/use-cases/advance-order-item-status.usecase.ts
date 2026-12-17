@@ -55,11 +55,13 @@ export class AdvanceOrderItemStatusUsecase {
         });
       }
 
+      const wasServed = item.status === OrderItemStatus.SERVED;
+      const wasReady = item.status === OrderItemStatus.READY;
       const afterItemUpdate = await this.orderRepository.updateItemStatus(itemId, dto.status, { tx, from: item.status });
 
       // Staff calling a combo ready from the order is the final word: every station's ticket for it counts as done, so a station
       // that never tapped Ready on its own screen can't leave the line stuck.
-      if (dto.status === OrderItemStatus.READY && item.comboSnapshot?.length) {
+      if (dto.status === OrderItemStatus.READY && !wasServed && item.comboSnapshot?.length) {
         for (const ticket of await this.ticketRepository.findByOrder(orderId, { tx })) {
           if (!ticket.readyAt && ticket.lines.some(line => line.orderItemId === itemId))
             await this.ticketRepository.markReady(ticket.id, new Date(), { tx });
@@ -72,9 +74,8 @@ export class AdvanceOrderItemStatusUsecase {
         await this.ticketRepository.clearReady(orderId, { tx });
       }
 
-      // Stock comes off when the kitchen starts the line. Only PENDING can move to PREPARING, and a
-      // line is cancellable only while PENDING — so nothing is ever deducted for a cancelled line.
-      if (dto.status === OrderItemStatus.PREPARING) {
+      // Stock comes off when the kitchen starts the line (PENDING -> PREPARING), never when undoing READY -> PREPARING.
+      if (dto.status === OrderItemStatus.PREPARING && item.status === OrderItemStatus.PENDING) {
         await this.inventoryService.consumeForItem(
           {
             id: item.id,
@@ -88,6 +89,10 @@ export class AdvanceOrderItemStatusUsecase {
           authEntity.sub,
           tx
         );
+      }
+
+      if (dto.status === OrderItemStatus.PREPARING && item.status === OrderItemStatus.READY) {
+        await this.ticketRepository.clearReady(orderId, { tx });
       }
       // Every line back at PENDING derives to nothing: the order is simply waiting on the kitchen again.
       const status =
@@ -114,14 +119,16 @@ export class AdvanceOrderItemStatusUsecase {
 
       this.eventEmitter.emit("order.updated", updated);
 
-      return updated;
+      return { updated, wasServed, wasReady };
     });
     // After the commit, so nobody is told about a line that a rollback then un-readies.
-    if (dto.status === OrderItemStatus.READY && options?.announce !== false) await this.eventEmitter.emitAsync(ORDER_ITEM_READY, result);
-    // The kitchen screen listens to ticket events only: tell it a started line was put back.
-    if (dto.status === OrderItemStatus.PENDING) {
+    if (dto.status === OrderItemStatus.READY && !result.wasServed && options?.announce !== false) {
+      await this.eventEmitter.emitAsync(ORDER_ITEM_READY, result.updated);
+    }
+    // The kitchen screen listens to ticket events only: tell it a line was put back.
+    if (dto.status === OrderItemStatus.PENDING || (dto.status === OrderItemStatus.PREPARING && result.wasReady)) {
       for (const ticket of await this.ticketRepository.findByOrder(orderId)) this.eventEmitter.emit(KITCHEN_TICKET_UPDATED, ticket);
     }
-    return result;
+    return result.updated;
   }
 }
