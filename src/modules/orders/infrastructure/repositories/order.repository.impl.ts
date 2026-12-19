@@ -208,6 +208,7 @@ class OrderRepositoryImpl implements OrderRepository {
                    'preparingAt', oi.preparing_at,
                    'readyAt', oi.ready_at,
                    'servedAt', oi.served_at,
+                   'createdAt', oi.created_at,
                    'addOns', COALESCE(item_add_ons.rows, '[]'::json)
                  )
                  ORDER BY oi.created_at ASC
@@ -246,6 +247,7 @@ class OrderRepositoryImpl implements OrderRepository {
         preparingAt: item.preparingAt ? new Date(item.preparingAt) : null,
         readyAt: item.readyAt ? new Date(item.readyAt) : null,
         servedAt: item.servedAt ? new Date(item.servedAt) : null,
+        createdAt: item.createdAt ? new Date(item.createdAt) : new Date(row.createdAt),
       })),
     }));
   }

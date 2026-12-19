@@ -27,6 +27,7 @@ function setup(itemStatuses: OrderItemStatus[], orderStatus: OrderStatus, combo 
   const orderRepository = {
     $transaction: jest.fn(async (fn: any) => fn({})),
     findById: jest.fn().mockResolvedValue(before),
+    hasBilledItems: jest.fn().mockResolvedValue(false),
     updateItemStatus: jest.fn().mockResolvedValue(after),
     update: jest.fn().mockImplementation(async (_id: string, data: any) => ({ ...after, ...data })),
   };
@@ -93,5 +94,12 @@ describe("AdvanceOrderItemStatusUsecase — undo a start", () => {
     const { usecase, ticketRepository } = setup([OrderItemStatus.PREPARING], OrderStatus.PREPARING, true);
     await usecase.execute("o1", "i0", { status: OrderItemStatus.READY }, authEntity);
     expect(ticketRepository.markReady).toHaveBeenCalledWith("t1", expect.any(Date), expect.anything());
+  });
+
+  it("should refuse to undo a paid or split-billed dish", async () => {
+    const { usecase, orderRepository } = setup([OrderItemStatus.SERVED], OrderStatus.UNPAID);
+    orderRepository.hasBilledItems.mockResolvedValue(true);
+    await expect(usecase.execute("o1", "i0", { status: OrderItemStatus.READY }, authEntity)).rejects.toThrow(/paid/i);
+    expect(orderRepository.updateItemStatus).not.toHaveBeenCalled();
   });
 });

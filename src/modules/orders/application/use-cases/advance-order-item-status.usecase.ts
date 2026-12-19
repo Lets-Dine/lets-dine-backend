@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
+import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
 import { AuditLogService } from "../../../audit-logs/application/audit-log.service";
 import { InventoryService } from "../../../inventory/application/inventory.service";
@@ -57,6 +57,14 @@ export class AdvanceOrderItemStatusUsecase {
 
       const wasServed = item.status === OrderItemStatus.SERVED;
       const wasReady = item.status === OrderItemStatus.READY;
+      const isUndo =
+        dto.status === OrderItemStatus.PENDING ||
+        (dto.status === OrderItemStatus.PREPARING && wasReady) ||
+        (dto.status === OrderItemStatus.READY && wasServed);
+      if (isUndo && (order.paidAt || (await this.orderRepository.hasBilledItems({ itemId }, { tx })))) {
+        throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
+      }
+
       const afterItemUpdate = await this.orderRepository.updateItemStatus(itemId, dto.status, { tx, from: item.status });
 
       // Staff calling a combo ready from the order is the final word: every station's ticket for it counts as done, so a station
