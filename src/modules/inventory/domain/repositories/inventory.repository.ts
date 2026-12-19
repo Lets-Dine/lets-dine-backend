@@ -54,6 +54,10 @@ export interface IStockExpenseCreate {
   createdBy: string;
   createdByName: string;
   createdAt?: Date;
+  /** The delivery lot this purchase paid for, so removing the expense can take that stock back out. */
+  stockLotId?: string;
+  /** The supplier return this money-back belongs to, so removing the expense can undo the return. */
+  supplierReturnId?: string;
 }
 
 export interface ILotCreate {
@@ -178,7 +182,7 @@ export abstract class InventoryRepository {
   abstract findLotRefunded(lotId: string, tx: PrismaTransaction): Promise<number>;
   /** What this branch still owes a supplier for credit deliveries, after returns and payments. */
   abstract findSupplierOwed(branchId: string, supplier: string, tx: PrismaTransaction): Promise<number>;
-  abstract createSupplierReturn(data: ISupplierReturnCreate, tx: PrismaTransaction): Promise<void>;
+  abstract createSupplierReturn(data: ISupplierReturnCreate, tx: PrismaTransaction): Promise<string>;
   /** Deliveries of an ingredient with stock left and a named supplier, newest first. */
   abstract findReturnableLots(ingredientId: string): Promise<IReturnableLot[]>;
   abstract findBranch(id: string): Promise<{ id: string; restaurantId: string; name: string; isActive: boolean } | null>;
@@ -190,7 +194,7 @@ export abstract class InventoryRepository {
   abstract createStockExpense(data: IStockExpenseCreate, tx: PrismaTransaction): Promise<void>;
   /** Lots of this branch with stock left that expire before `before` (already-expired ones included), soonest first. */
   abstract findExpiringLots(branchId: string, before: Date): Promise<IExpiringLot[]>;
-  abstract createLot(data: ILotCreate, tx: PrismaTransaction): Promise<void>;
+  abstract createLot(data: ILotCreate, tx: PrismaTransaction): Promise<string>;
   /** Lots with something left, oldest first. */
   abstract findOpenLots(ingredientId: string, tx: PrismaTransaction): Promise<IOpenLot[]>;
   /** Takes from each lot's `remaining`; with an `orderItemId`, also records which order line used it. */

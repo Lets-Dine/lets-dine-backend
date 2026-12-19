@@ -38,7 +38,7 @@ export class ReceiveDeliveryUsecase {
         tx
       );
 
-      await this.inventoryRepository.createLot(
+      const lotId = await this.inventoryRepository.createLot(
         {
           ingredientId: id,
           receivedAt,
@@ -63,11 +63,12 @@ export class ReceiveDeliveryUsecase {
             amount: dto.cost,
             method: dto.method,
             accountId: dto.accountId ?? null,
-            category: "stock",
+            category: "Stock",
             note: [existing.name, supplier].filter(Boolean).join(" — "),
             createdBy: authEntity.sub,
             createdByName: authEntity.name,
             createdAt: receivedAt,
+            stockLotId: lotId,
           },
           tx
         );

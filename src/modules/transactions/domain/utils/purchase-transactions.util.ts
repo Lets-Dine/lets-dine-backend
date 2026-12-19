@@ -19,7 +19,7 @@ export function purchaseTransactions(lots: Lot[], settled: Map<string, number>):
     return {
       id: `STOCK_LOT:${lot.id}`,
       type: "PURCHASE",
-      category: "stock",
+      category: "Stock",
       description: `${lot.ingredient} (${lot.unit}) from ${lot.supplier}, on credit`,
       totalAmount: lot.cost,
       paidAmount,

@@ -17,6 +17,10 @@ export const LEDGER_ERROR_MESSAGES = {
     key: "LEDGER_EXPENSE_FROM_RECURRING",
     message: "This entry was posted from a recurring expense and can't be removed from the daybook",
   },
+  EXPENSE_STOCK_USED: {
+    key: "LEDGER_EXPENSE_STOCK_USED",
+    message: "Some of this purchase has already been used or adjusted, so it can't be removed from the daybook",
+  },
   ALREADY_CLOSED_TODAY: {
     key: "LEDGER_ALREADY_CLOSED_TODAY",
     message: "Today's books are already closed. Reopen the last close to add to it.",

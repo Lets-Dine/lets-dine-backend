@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma, TenderStatus } from "@prisma/client";
+import { Prisma, StockMovementReason, TenderStatus } from "@prisma/client";
+import { ConflictException } from "../../../../common/exceptions";
+import { LEDGER_ERROR_MESSAGES } from "../../domain/constants";
 import { buildPaginationQuery } from "../../../../common/helpers";
 import { IPaginationOptions, PaginatedResponse } from "../../../../common/interfaces";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
@@ -214,8 +216,31 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return this.prisma.expense.findUnique({ where: { id } });
   }
 
+  /** Puts a returned delivery back: the stock returns to its lot and the shelf, and the supplier's books lose the return. */
+  private async undoSupplierReturn(id: string, tx: PrismaTransaction): Promise<void> {
+    const ret = await tx.supplierReturn.delete({ where: { id } });
+    await tx.stockLot.updateMany({ where: { id: ret.lotId }, data: { remaining: { increment: ret.quantity } } });
+    await tx.stockMovement.create({
+      data: { ingredientId: ret.ingredientId, delta: ret.quantity, reason: StockMovementReason.ADJUSTMENT, note: "Return removed from the daybook" },
+    });
+    await tx.ingredient.update({ where: { id: ret.ingredientId }, data: { quantity: { increment: ret.quantity } } });
+  }
+
   async deleteExpense(id: string): Promise<void> {
-    await this.prisma.expense.delete({ where: { id } });
+    await this.prisma.$transaction(async tx => {
+      const { stockLotId, supplierReturnId } = await tx.expense.delete({ where: { id }, select: { stockLotId: true, supplierReturnId: true } });
+      if (supplierReturnId) return this.undoSupplierReturn(supplierReturnId, tx);
+      if (!stockLotId) return;
+      // A purchase from a delivery: take that delivery's stock back out, as if it never arrived.
+      const lot = await tx.stockLot.findUnique({ where: { id: stockLotId } });
+      if (!lot) return;
+      if (lot.remaining < lot.quantity) throw new ConflictException(LEDGER_ERROR_MESSAGES.EXPENSE_STOCK_USED);
+      await tx.stockLot.delete({ where: { id: lot.id } });
+      await tx.stockMovement.create({
+        data: { ingredientId: lot.ingredientId, delta: -lot.quantity, reason: StockMovementReason.ADJUSTMENT, note: "Purchase removed from the daybook" },
+      });
+      await tx.ingredient.update({ where: { id: lot.ingredientId }, data: { quantity: { decrement: lot.quantity } } });
+    });
   }
 }
 

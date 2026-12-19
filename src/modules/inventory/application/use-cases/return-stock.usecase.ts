@@ -59,7 +59,7 @@ export class ReturnStockUsecase {
         },
         tx
       );
-      await this.inventoryRepository.createSupplierReturn(
+      const returnId = await this.inventoryRepository.createSupplierReturn(
         {
           restaurantId: authEntity.restaurantId,
           branchId: authEntity.branchId,
@@ -86,10 +86,11 @@ export class ReturnStockUsecase {
             kind: ExpenseKind.INCOME,
             amount: moneyBack,
             method: dto.method,
-            category: "stock",
+            category: "Stock",
             note: [`Refund from ${lot.supplier}`, ingredient.name].join(" — "),
             createdBy: authEntity.sub,
             createdByName: authEntity.name,
+            supplierReturnId: returnId,
           },
           tx
         );

@@ -23,7 +23,7 @@ export class CreateExpenseUsecase {
     return this.ledgerRepository.createExpense({
       kind: dto.kind,
       amount: dto.amount,
-      category: dto.category,
+      category: dto.category.toLowerCase() === "stock" ? "Stock" : dto.category,
       note: dto.note,
       ...(dto.transactionDate ? { transactionDate: new Date(dto.transactionDate) } : {}),
       method: placed.method,

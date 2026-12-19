@@ -180,8 +180,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
     return Math.max(0, (credit._sum.cost ?? 0) - (offset._sum.owedOffset ?? 0) - (paid._sum.amount ?? 0));
   }
 
-  async createSupplierReturn(data: ISupplierReturnCreate, tx: PrismaTransaction): Promise<void> {
-    await tx.supplierReturn.create({ data });
+  async createSupplierReturn(data: ISupplierReturnCreate, tx: PrismaTransaction): Promise<string> {
+    return (await tx.supplierReturn.create({ data, select: { id: true } })).id;
   }
 
   async findReturnableLots(ingredientId: string): Promise<IReturnableLot[]> {
@@ -233,8 +233,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
     }));
   }
 
-  async createLot(data: ILotCreate, tx: PrismaTransaction): Promise<void> {
-    await tx.stockLot.create({ data: { ...data, remaining: data.quantity } });
+  async createLot(data: ILotCreate, tx: PrismaTransaction): Promise<string> {
+    return (await tx.stockLot.create({ data: { ...data, remaining: data.quantity }, select: { id: true } })).id;
   }
 
   async findOpenLots(ingredientId: string, tx: PrismaTransaction): Promise<IOpenLot[]> {

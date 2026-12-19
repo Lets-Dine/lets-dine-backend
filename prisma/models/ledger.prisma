@@ -38,6 +38,10 @@ model Expense {
   /// Set when a recurring expense's due date posted this row. The schedule owns it, so the cash book cannot delete it
   /// (the cursor has already moved past that date); unique so one due date is one outflow.
   recurringExpenseId   String?       @map("recurring_expense_id") @db.Uuid
+  /// Set when a stock delivery posted this row: removing the row takes that delivery's stock back out. Unique: one delivery, one outflow.
+  stockLotId           String?       @unique @map("stock_lot_id") @db.Uuid
+  /// Set when a supplier return's money-back posted this row: removing the row undoes that return and puts its stock back.
+  supplierReturnId     String?       @unique @map("supplier_return_id") @db.Uuid
   recurringDueOn       DateTime?     @map("recurring_due_on") @db.Date
   /// The account the money left (EXPENSE, WITHDRAWAL) or arrived in (INCOME) — for DEPOSIT, the drawer it left. Null on rows
   /// written before accounts existed: they read as the branch's default account for their method.
