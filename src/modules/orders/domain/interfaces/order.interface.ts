@@ -22,6 +22,7 @@ export interface IOrderItem {
   notes: string;
   status: OrderItemStatus;
   statusUpdatedAt: Date;
+  createdAt?: Date;
   preparingAt: Date | null;
   readyAt: Date | null;
   servedAt: Date | null;
