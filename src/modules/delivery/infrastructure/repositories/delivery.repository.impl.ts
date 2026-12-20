@@ -155,6 +155,13 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     });
   }
 
+  async reopenAssignment(id: string, actorId: string, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment> {
+    return (options?.tx ?? this.prisma).deliveryAssignment.update({
+      where: { id },
+      data: { status: DeliveryAssignmentStatus.ASSIGNED, deliveredAt: null, cashCollected: null, paymentMethodConfigId: null, paymentAccountId: null, updatedBy: actorId },
+    });
+  }
+
   async sumAccount(
     scope: IDeliveryScope,
     account: { kind: DeliveryAccountKind; id: string },

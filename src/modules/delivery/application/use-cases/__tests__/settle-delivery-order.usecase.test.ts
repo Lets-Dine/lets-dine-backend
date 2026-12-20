@@ -47,7 +47,8 @@ const dto = { payFee: true, feeMethod: "CASH" as const };
 
 function build(over: { order?: unknown; run?: unknown } = {}) {
   const deliveryRepo = {
-    $transaction: jest.fn(fn => fn({})),
+    // The row lock re-reads the order's status.
+    $transaction: jest.fn(fn => fn({ $queryRaw: jest.fn().mockResolvedValue([{ status: "SETTLE" }]) })),
     findDeliveredAssignment: jest.fn().mockResolvedValue("run" in over ? over.run : run),
     createSettlement: jest.fn().mockImplementation(async data => ({ id: `st-${data.direction}`, ...data })),
   };
@@ -139,7 +140,7 @@ describe("SettleDeliveryOrderUsecase", () => {
     it("should earn loyalty points on the settled payment inside the same transaction", async () => {
       // Arrange
       const { deliveryRepo, loyalty, usecase } = build();
-      const tx = {};
+      const tx = { $queryRaw: jest.fn().mockResolvedValue([{ status: "SETTLE" }]) };
       deliveryRepo.$transaction.mockImplementation(fn => fn(tx));
 
       // Act

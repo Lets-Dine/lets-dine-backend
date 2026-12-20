@@ -67,5 +67,13 @@ export const ORDER_ERROR_MESSAGES = {
   IDEMPOTENCY_KEY_REUSED: { key: "ORDER_IDEMPOTENCY_KEY_REUSED", message: "That request was already used for another order" },
   DELIVERY_ADDRESS_REQUIRED: { key: "ORDER_DELIVERY_ADDRESS_REQUIRED", message: "Add an address to deliver to" },
   NOT_DELIVERY_ORDER: { key: "ORDER_NOT_DELIVERY_ORDER", message: "This isn't a delivery order" },
+  DELIVERY_BILLED: {
+    key: "ORDER_DELIVERY_BILLED",
+    message: "This delivery's bill was already raised when it went out, so its dishes can't be taken off. Cancel it from the bill instead.",
+  },
+  DELIVERY_OUT: {
+    key: "ORDER_DELIVERY_OUT",
+    message: "This order is out for delivery. Bring it back first, then change its dishes.",
+  },
   QZ_NOT_CONFIGURED: { key: "ORDER_QZ_NOT_CONFIGURED", message: "Printing certificate is not set up yet" },
 };

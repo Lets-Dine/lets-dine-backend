@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
+import { AuditAction, OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
@@ -46,6 +46,10 @@ export class AdvanceOrderItemStatusUsecase {
 
       const item = order.items.find(candidate => candidate.id === itemId);
       if (!item) throw new NotFoundException(ORDER_ERROR_MESSAGES.ITEM_NOT_FOUND);
+      // Out of the kitchen's hands: re-deriving from the dishes would quietly pull the order back to READY or PREPARING while a
+      // courier still has it. Stepping the order back (`StepBackDeliveryUsecase`) comes first.
+      if (order.orderType === OrderType.DELIVERY && (order.status === OrderStatus.OUT_FOR_DELIVERY || order.status === OrderStatus.SETTLE))
+        throw new ConflictException(ORDER_ERROR_MESSAGES.DELIVERY_OUT);
 
       const entity = new OrderItemEntity(item, order.orderType);
       if (!entity.canTransitionTo(dto.status)) {

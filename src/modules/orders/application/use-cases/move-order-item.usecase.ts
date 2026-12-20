@@ -20,7 +20,7 @@ import { IOrderWithItems } from "../../domain/interfaces/order.interface";
 import { KitchenTicketRepository } from "../../domain/repositories/kitchen-ticket.repository";
 import { OrderRepository } from "../../domain/repositories/order.repository";
 import { comboSlices, stationReady } from "../../domain/utils/combo-ticket.util";
-import { calculateOrderTotals } from "../../domain/utils/money.util";
+import { calculateOrderTotals, recalculateOrderTotals } from "../../domain/utils/money.util";
 import { deriveOrderStatus, isOrderOpen } from "../../domain/utils/order-status.util";
 import { MoveOrderItemInput } from "../../interfaces/http/validations/move-order-item.validation";
 import { KitchenTicketService } from "../kitchen-ticket.service";
@@ -240,7 +240,7 @@ export class MoveOrderItemUsecase {
 
       const sourceLive = freshSource.items.filter(i => i.status !== OrderItemStatus.CANCELLED);
       const sourceDiscount = Math.min(freshSource.discount, sourceLive.reduce((s, i) => s + i.unitPrice * i.quantity, 0));
-      const sourceTotals = calculateOrderTotals(sourceLive, restaurant, sourceDiscount, freshSource.deliveryFee ?? 0);
+      const sourceTotals = recalculateOrderTotals(sourceLive, restaurant, sourceDiscount, freshSource.deliveryFee ?? 0);
       const now = new Date();
 
       let nextSourceStatus =
@@ -269,7 +269,7 @@ export class MoveOrderItemUsecase {
       );
 
       const targetLive = freshTarget.items.filter(i => i.status !== OrderItemStatus.CANCELLED);
-      const targetTotals = calculateOrderTotals(targetLive, restaurant, freshTarget.discount, freshTarget.deliveryFee ?? 0);
+      const targetTotals = recalculateOrderTotals(targetLive, restaurant, freshTarget.discount, freshTarget.deliveryFee ?? 0);
       const nextTargetStatus =
         deriveOrderStatus(freshTarget.items, freshTarget.cancelledAt, freshTarget.orderType, { paidAt: freshTarget.paidAt }) ??
         (freshTarget.acceptedAt ? OrderStatus.ACCEPTED : OrderStatus.PENDING);

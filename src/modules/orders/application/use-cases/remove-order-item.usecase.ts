@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
+import { AuditAction, OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 import { can } from "../../../../common/auth";
 import { ConflictException, ForbiddenException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
@@ -9,7 +9,7 @@ import { RestaurantRepository } from "../../../restaurants/domain/repositories/r
 import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
 import { OrderRepository } from "../../domain/repositories/order.repository";
-import { calculateOrderTotals } from "../../domain/utils/money.util";
+import { calculateOrderTotals, recalculateOrderTotals } from "../../domain/utils/money.util";
 import { IKitchenTicket } from "../../domain/interfaces/kitchen-ticket.interface";
 import { KitchenTicketService } from "../kitchen-ticket.service";
 
@@ -49,6 +49,9 @@ export class RemoveOrderItemUsecase {
       if (order.tableId) await this.orderRepository.lockTable(order.tableId, { tx });
       if (await this.orderRepository.hasBilledItems({ itemId: item.id }, { tx }))
         throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
+      // A delivery brought back after it went out keeps the bill raised then (an invoice), so its lines stay as billed.
+      if (order.orderType === OrderType.DELIVERY && (await this.orderRepository.hasDispatchBill(order.id, { tx })))
+        throw new ConflictException(ORDER_ERROR_MESSAGES.DELIVERY_BILLED);
 
       const resultingLines = order.items
         .filter(candidate => candidate.id !== itemId || candidate.quantity > 1)
@@ -60,7 +63,7 @@ export class RemoveOrderItemUsecase {
       const restaurant = await this.restaurantRepository.findByIdForBranch(authEntity.restaurantId, order.branchId, { tx });
       if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
 
-      const totals = calculateOrderTotals(resultingLines, restaurant, 0, order.deliveryFee ?? 0);
+      const totals = recalculateOrderTotals(resultingLines, restaurant, order.discount, order.deliveryFee ?? 0);
       const updated = await this.orderRepository.syncItems(
         order.id,
         {

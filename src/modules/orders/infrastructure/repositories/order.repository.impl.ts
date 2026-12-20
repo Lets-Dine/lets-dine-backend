@@ -17,6 +17,7 @@ import {
   OrderFetchOptions,
   OrderRepository,
 } from "../../domain/repositories/order.repository";
+import { dispatchKey } from "../../domain/utils/delivery-bill.util";
 import { OPEN_ORDER_STATUSES } from "../../domain/utils/order-status.util";
 
 const FIRST_REFERENCE = 1000;
@@ -402,6 +403,17 @@ class OrderRepositoryImpl implements OrderRepository {
       where: { orderId, status: "READY" },
       data: { status: "SERVED", statusUpdatedAt: now, servedAt: now },
     });
+  }
+
+  async markServedItemsReady(orderId: string, options?: { tx?: PrismaTransaction }): Promise<void> {
+    await (options?.tx ?? this.prisma).orderItem.updateMany({
+      where: { orderId, status: "SERVED" },
+      data: { status: "READY", statusUpdatedAt: new Date(), servedAt: null },
+    });
+  }
+
+  async hasDispatchBill(orderId: string, options?: { tx?: PrismaTransaction }): Promise<boolean> {
+    return (await (options?.tx ?? this.prisma).payment.count({ where: { idempotencyKey: dispatchKey(orderId) } })) > 0;
   }
 
   async settleOpenByTableId(tableId: string, restaurantId: string, options?: { tx?: PrismaTransaction }): Promise<IOrderWithItems[]> {

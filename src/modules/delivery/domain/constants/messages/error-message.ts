@@ -31,6 +31,19 @@ export const DELIVERY_ERROR_MESSAGES = {
     key: "DELIVERY_COLLECT_AT_ORDER",
     message: "A courier's cash is received when each order is settled, not as a separate collection",
   },
+  DISCOUNT_TOO_LATE: {
+    key: "DELIVERY_DISCOUNT_TOO_LATE",
+    message: "This order has already gone out, so its discount can't change any more",
+  },
+  DISCOUNT_AFTER_ASSIGN: {
+    key: "DELIVERY_DISCOUNT_AFTER_ASSIGN",
+    message: "A courier is already assigned with the old total to collect. Set the discount before handing the order to a courier.",
+  },
+  DISCOUNT_EXCEEDS_SUBTOTAL: { key: "DELIVERY_DISCOUNT_EXCEEDS_SUBTOTAL", message: "The discount can't be more than the order's items" },
+  CANT_STEP_BACK: {
+    key: "DELIVERY_CANT_STEP_BACK",
+    message: "Only an order that is out for delivery, or delivered but not yet settled, can be stepped back",
+  },
   NO_NETTING: { key: "DELIVERY_NO_NETTING", message: "A payment to a courier can't be netted off cash" },
   SETTLE_TOO_MUCH_CASH: { key: "DELIVERY_SETTLE_TOO_MUCH_CASH", message: "That is more cash than they are holding" },
   SETTLE_TOO_MUCH_FEES: { key: "DELIVERY_SETTLE_TOO_MUCH_FEES", message: "That is more than you owe them" },

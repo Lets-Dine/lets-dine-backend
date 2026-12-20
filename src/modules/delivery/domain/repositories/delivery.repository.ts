@@ -131,6 +131,8 @@ export abstract class DeliveryRepository {
   abstract deleteOpenAssignments(scope: IDeliveryScope, orderId: string, options?: { tx?: PrismaTransaction }): Promise<void>;
   abstract createAssignment(data: IAssignmentCreate, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment>;
   abstract completeAssignment(id: string, cashCollected: number, actorId: string, paymentMethodConfigId?: string | null, paymentAccountId?: string | null): Promise<IDeliveryAssignment>;
+  /** Undoes `completeAssignment`: the run is out again, holding no cash and with no method recorded. */
+  abstract reopenAssignment(id: string, actorId: string, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment>;
 
   abstract sumAccount(
     scope: IDeliveryScope,

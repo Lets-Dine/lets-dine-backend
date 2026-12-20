@@ -9,6 +9,7 @@ import {
   CreatePartnerDto,
   CreateRiderDto,
   RecordSettlementDto,
+  SetDeliveryDiscountDto,
   SettleDeliveryOrderDto,
   StatementQueryDto,
   UpdatePartnerDto,
@@ -23,6 +24,8 @@ import { GetCourierStatementUsecase } from "../../application/use-cases/get-cour
 import { GetDeliveryOverviewUsecase } from "../../application/use-cases/get-delivery-overview.usecase";
 import { GetDispatchCouriersUsecase } from "../../application/use-cases/get-dispatch-couriers.usecase";
 import { GetOrderAssignmentUsecase } from "../../application/use-cases/get-order-assignment.usecase";
+import { StepBackDeliveryUsecase } from "../../application/use-cases/step-back-delivery.usecase";
+import { SetDeliveryDiscountUsecase } from "../../application/use-cases/set-delivery-discount.usecase";
 import { SettleDeliveryOrderUsecase } from "../../application/use-cases/settle-delivery-order.usecase";
 import { RecordSettlementUsecase } from "../../application/use-cases/record-settlement.usecase";
 import { UpdatePartnerUsecase } from "../../application/use-cases/update-partner.usecase";
@@ -62,7 +65,9 @@ export class DeliveryController {
     private readonly assignDeliveryUsecase: AssignDeliveryUsecase,
     private readonly completeDeliveryUsecase: CompleteDeliveryUsecase,
     private readonly settleDeliveryOrderUsecase: SettleDeliveryOrderUsecase,
-    private readonly recordSettlementUsecase: RecordSettlementUsecase
+    private readonly recordSettlementUsecase: RecordSettlementUsecase,
+    private readonly setDeliveryDiscountUsecase: SetDeliveryDiscountUsecase,
+    private readonly stepBackDeliveryUsecase: StepBackDeliveryUsecase
   ) {}
 
   /** The listing: couriers with balances, no history. A courier's page reads its detail and statement apart. */
@@ -200,6 +205,26 @@ export class DeliveryController {
     @AuthUser() authEntity: AuthEntity
   ): Promise<IHttpResponse<IDeliveryAssignment | null>> {
     return buildHttpResponse(await this.completeDeliveryUsecase.execute(orderId, dto, authEntity), DELIVERY_SUCCESS_MESSAGES.COMPLETED);
+  }
+
+  /** Before the order goes out. Who may give a discount (or needs a manager's PIN for it) is decided in the use case, as at the till. */
+  @Post("orders/:orderId/discount")
+  @UseGuards(...GUARDS)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async setDiscount(
+    @Param("orderId", ParseUuidPipe) orderId: string,
+    @Body() dto: SetDeliveryDiscountDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems>> {
+    return buildHttpResponse(await this.setDeliveryDiscountUsecase.execute(orderId, dto, authEntity), DELIVERY_SUCCESS_MESSAGES.DISCOUNT_SET);
+  }
+
+  /** One step back (delivered → out, out → ready) any time before the order is settled. */
+  @Post("orders/:orderId/back")
+  @UseGuards(...GUARDS)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async stepBack(@Param("orderId", ParseUuidPipe) orderId: string, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IOrderWithItems>> {
+    return buildHttpResponse(await this.stepBackDeliveryUsecase.execute(orderId, authEntity), DELIVERY_SUCCESS_MESSAGES.STEPPED_BACK);
   }
 
   @Post("orders/:orderId/settle")

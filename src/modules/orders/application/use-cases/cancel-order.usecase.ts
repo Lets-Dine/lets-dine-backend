@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction, OrderItemStatus, OrderStatus } from "@prisma/client";
+import { AuditAction, OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
@@ -10,7 +10,7 @@ import { ORDER_ERROR_MESSAGES } from "../../domain/constants";
 import { Order } from "../../domain/entity/order.entity";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
 import { OrderRepository } from "../../domain/repositories/order.repository";
-import { calculateOrderTotals } from "../../domain/utils/money.util";
+import { calculateOrderTotals, recalculateOrderTotals } from "../../domain/utils/money.util";
 import { IKitchenTicket } from "../../domain/interfaces/kitchen-ticket.interface";
 import { KitchenTicketService } from "../kitchen-ticket.service";
 import { CancelOrderInput } from "../../interfaces/http/validations/cancel-order.validation";
@@ -35,6 +35,9 @@ export class CancelOrderUsecase {
 
       if (existing.tableId) await this.orderRepository.lockTable(existing.tableId, { tx });
       if (await this.orderRepository.hasBilledItems({ orderId: id }, { tx })) throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
+      // A delivery brought back after it went out keeps the bill raised then (an invoice), so its lines stay as billed.
+      if (existing.orderType === OrderType.DELIVERY && (await this.orderRepository.hasDispatchBill(id, { tx })))
+        throw new ConflictException(ORDER_ERROR_MESSAGES.DELIVERY_BILLED);
 
       if (existing.status === OrderStatus.CANCELLED) {
         throw new ConflictException(ORDER_ERROR_MESSAGES.ALREADY_CANCELLED);
@@ -58,7 +61,7 @@ export class CancelOrderUsecase {
       }
 
       const billable = items.filter(item => item.status !== OrderItemStatus.CANCELLED);
-      const totals = calculateOrderTotals(billable, restaurant, existing.discount, existing.deliveryFee ?? 0);
+      const totals = recalculateOrderTotals(billable, restaurant, existing.discount, existing.deliveryFee ?? 0);
 
       const cancelled = await this.orderRepository.update(
         id,

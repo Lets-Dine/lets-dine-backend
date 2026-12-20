@@ -153,4 +153,8 @@ export abstract class OrderRepository {
    * item still READY moves to SERVED together — used by `DeliverOrderUsecase`.
    */
   abstract markReadyItemsServed(orderId: string, options?: { tx?: PrismaTransaction }): Promise<void>;
+  /** The reverse, for a delivery brought back from "delivered": every SERVED line is READY again. */
+  abstract markServedItemsReady(orderId: string, options?: { tx?: PrismaTransaction }): Promise<void>;
+  /** Whether a delivery's bill was opened when it went out (see `dispatchKey`). Its lines are then fixed: that bill is an invoice. */
+  abstract hasDispatchBill(orderId: string, options?: { tx?: PrismaTransaction }): Promise<boolean>;
 }

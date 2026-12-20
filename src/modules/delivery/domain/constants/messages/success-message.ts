@@ -10,6 +10,8 @@ export const DELIVERY_SUCCESS_MESSAGES = {
   ASSIGNMENT_FETCHED: { key: "DELIVERY_ASSIGNMENT_FETCHED", message: "Delivery run fetched" },
   ASSIGNED: { key: "DELIVERY_ASSIGNED", message: "Order handed to a courier" },
   COMPLETED: { key: "DELIVERY_COMPLETED", message: "Delivery recorded" },
+  DISCOUNT_SET: { key: "DELIVERY_DISCOUNT_SET", message: "Discount saved" },
+  STEPPED_BACK: { key: "DELIVERY_STEPPED_BACK", message: "Order stepped back" },
   ORDER_SETTLED: { key: "DELIVERY_ORDER_SETTLED", message: "Order settled" },
   SETTLED: { key: "DELIVERY_SETTLED", message: "Settlement recorded" },
 };

@@ -55,6 +55,9 @@ export class AssignDeliveryUsecase {
       : { kind: DeliveryAccountKind.RIDER, id: (rider as { id: string }).id };
 
     const assignment = await this.deliveryRepository.$transaction(async tx => {
+      // Locked against a discount landing between the check above and this write; the cash is checked again on the total as it now stands.
+      const [locked] = await tx.$queryRaw<{ total: number }[]>`SELECT total FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
+      if (!locked || dto.cashToCollect > locked.total) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.CASH_EXCEEDS_TOTAL);
       await this.deliveryRepository.deleteOpenAssignments(scope, order.id, { tx });
       const created = await this.deliveryRepository.createAssignment(
         {

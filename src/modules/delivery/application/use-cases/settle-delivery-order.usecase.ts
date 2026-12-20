@@ -69,6 +69,9 @@ export class SettleDeliveryOrderUsecase {
     const chosen = run?.paymentMethodConfigId ?? null;
 
     const updated = await this.deliveryRepository.$transaction(async tx => {
+      // Locked and checked again: a step back (`StepBackDeliveryUsecase`) may have landed since the check above.
+      const [locked] = await tx.$queryRaw<{ status: OrderStatus }[]>`SELECT status FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
+      if (locked?.status !== OrderStatus.SETTLE) throw new ConflictException(DELIVERY_ERROR_MESSAGES.ORDER_NOT_TO_SETTLE);
       // The method the customer paid with at the door, when one was picked: it decides the method and the account the money lands in.
       const route = chosen
         ? await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: chosen, accountId: run?.paymentAccountId }, { tx })

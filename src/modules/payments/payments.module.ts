@@ -69,6 +69,6 @@ import { PublicPaymentController } from "./interfaces/http/public-payment.contro
     PaymentRepositoryImpl,
     { provide: PaymentRepository, useExisting: PaymentRepositoryImpl },
   ],
-  exports: [FonepayService, { provide: PaymentRepository, useExisting: PaymentRepositoryImpl }],
+  exports: [FonepayService, PaymentApprovalService, { provide: PaymentRepository, useExisting: PaymentRepositoryImpl }],
 })
 export class PaymentsModule {}

@@ -14,8 +14,9 @@ import { DeliveryRepository } from "../domain/repositories/delivery.repository";
 /** Emitted by the order status change that sends a delivery out; `DispatchPaymentListener` opens the bill. */
 export const ORDER_DISPATCHED = "order.dispatched";
 
-/** The retry key of a delivery's bill: the bill opened at dispatch and the settlement both find it by this. */
-export const dispatchKey = (orderId: string) => `delivery-dispatch:${orderId}`;
+import { dispatchKey } from "../../orders/domain/utils/delivery-bill.util";
+
+export { dispatchKey };
 
 /** A delivery order's bill as it stands now. Callers add the method, the collections and the key. */
 export function billOf(order: IOrderWithItems, by: Pick<AuthEntity, "sub" | "name">) {

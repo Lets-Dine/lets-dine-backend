@@ -27,7 +27,8 @@ const dto = { riderId: RIDER_ID, partnerId: null, courierFee: 6000, cashToCollec
 
 function build(over: Record<string, unknown> = {}) {
   const repo = {
-    $transaction: jest.fn(fn => fn({})),
+    // The row lock re-reads the order's total.
+    $transaction: jest.fn(fn => fn({ $queryRaw: jest.fn().mockResolvedValue([{ total: order.total }]) })),
     findOrder: jest.fn().mockResolvedValue(order),
     findRider: jest.fn().mockResolvedValue(rider),
     findPartner: jest.fn().mockResolvedValue(partner),

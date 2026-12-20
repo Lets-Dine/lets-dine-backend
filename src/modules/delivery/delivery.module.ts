@@ -5,6 +5,7 @@ import { MoneyAccountsModule } from "../money-accounts/money-accounts.module";
 import { LoyaltyModule } from "../loyalty/loyalty.module";
 import { OrdersModule } from "../orders/orders.module";
 import { PaymentsModule } from "../payments/payments.module";
+import { RestaurantsModule } from "../restaurants/restaurants.module";
 import { AssignDeliveryUsecase } from "./application/use-cases/assign-delivery.usecase";
 import { CompleteDeliveryUsecase } from "./application/use-cases/complete-delivery.usecase";
 import { DeliveryPaymentService } from "./application/delivery-payment.service";
@@ -16,6 +17,8 @@ import { GetCourierStatementUsecase } from "./application/use-cases/get-courier-
 import { GetDeliveryOverviewUsecase } from "./application/use-cases/get-delivery-overview.usecase";
 import { GetDispatchCouriersUsecase } from "./application/use-cases/get-dispatch-couriers.usecase";
 import { GetOrderAssignmentUsecase } from "./application/use-cases/get-order-assignment.usecase";
+import { StepBackDeliveryUsecase } from "./application/use-cases/step-back-delivery.usecase";
+import { SetDeliveryDiscountUsecase } from "./application/use-cases/set-delivery-discount.usecase";
 import { SettleDeliveryOrderUsecase } from "./application/use-cases/settle-delivery-order.usecase";
 import { RecordSettlementUsecase } from "./application/use-cases/record-settlement.usecase";
 import { UpdatePartnerUsecase } from "./application/use-cases/update-partner.usecase";
@@ -25,7 +28,7 @@ import DeliveryRepositoryImpl from "./infrastructure/repositories/delivery.repos
 import { DeliveryController } from "./interfaces/http/delivery.controller";
 
 @Module({
-  imports: [AuditLogsModule, LedgerModule, LoyaltyModule, MoneyAccountsModule, OrdersModule, PaymentsModule],
+  imports: [AuditLogsModule, LedgerModule, LoyaltyModule, MoneyAccountsModule, OrdersModule, PaymentsModule, RestaurantsModule],
   controllers: [DeliveryController],
   providers: [
     GetDeliveryOverviewUsecase,
@@ -40,6 +43,8 @@ import { DeliveryController } from "./interfaces/http/delivery.controller";
     AssignDeliveryUsecase,
     CompleteDeliveryUsecase,
     SettleDeliveryOrderUsecase,
+    SetDeliveryDiscountUsecase,
+    StepBackDeliveryUsecase,
     DeliveryPaymentService,
     DispatchPaymentListener,
     RecordSettlementUsecase,

@@ -53,3 +53,17 @@ export function calculateOrderTotals(
     total: discountedSubtotal + serviceCharge + tax + deliveryFee,
   };
 }
+
+/**
+ * An order's totals after its lines changed (an item cancelled, removed or moved), keeping its discount. A discount never
+ * takes the dishes below zero, so one that no longer fits shrinks to the dishes that are left. The till does not use this:
+ * there a discount larger than the bill is refused, not trimmed.
+ */
+export function recalculateOrderTotals(
+  lines: { unitPrice: number; quantity: number }[],
+  fees: { serviceChargeRate: number; taxRate: number },
+  discount: number,
+  deliveryFee = 0
+): IOrderTotals {
+  return calculateOrderTotals(lines, fees, Math.min(Math.max(discount, 0), sumLines(lines)), deliveryFee);
+}

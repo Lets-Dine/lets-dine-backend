@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { OrderItemStatus, OrderStatus } from "@prisma/client";
+import { OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { BadRequestException, ConflictException, NotFoundException } from "../../../../common/exceptions";
 import { type IDiningSession } from "../../../dining-sessions/domain/interfaces/dining-session.interface";
@@ -10,7 +10,7 @@ import { Order } from "../../domain/entity/order.entity";
 import { OrderItemEntity } from "../../domain/entity/order-item.entity";
 import { IOrderWithItems } from "../../domain/interfaces/order.interface";
 import { OrderRepository } from "../../domain/repositories/order.repository";
-import { calculateOrderTotals } from "../../domain/utils/money.util";
+import { calculateOrderTotals, recalculateOrderTotals } from "../../domain/utils/money.util";
 import { deriveOrderStatus } from "../../domain/utils/order-status.util";
 import { IKitchenTicket } from "../../domain/interfaces/kitchen-ticket.interface";
 import { KitchenTicketService } from "../kitchen-ticket.service";
@@ -38,6 +38,9 @@ export class CancelOrderItemUsecase {
       if (order.tableId) await this.orderRepository.lockTable(order.tableId, { tx });
       if (await this.orderRepository.hasBilledItems({ itemId: item.id }, { tx }))
         throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
+      // A delivery brought back after it went out keeps the bill raised then (an invoice), so its lines stay as billed.
+      if (order.orderType === OrderType.DELIVERY && (await this.orderRepository.hasDispatchBill(order.id, { tx })))
+        throw new ConflictException(ORDER_ERROR_MESSAGES.DELIVERY_BILLED);
       if (!new OrderItemEntity(item).isCancellable()) {
         throw new BadRequestException({ ...ORDER_ERROR_MESSAGES.ITEM_NOT_CANCELLABLE, detail: { status: item.status } });
       }
@@ -50,7 +53,7 @@ export class CancelOrderItemUsecase {
       const billableLines = afterItemUpdate.items
         .filter(line => line.status !== OrderItemStatus.CANCELLED)
         .map(line => ({ unitPrice: line.unitPrice, quantity: line.quantity }));
-      const totals = calculateOrderTotals(billableLines, restaurant, order.discount, order.deliveryFee ?? 0);
+      const totals = recalculateOrderTotals(billableLines, restaurant, order.discount, order.deliveryFee ?? 0);
       const status = deriveOrderStatus(afterItemUpdate.items, order.cancelledAt, order.orderType, {
         paidAt: order.paidAt,
       });
