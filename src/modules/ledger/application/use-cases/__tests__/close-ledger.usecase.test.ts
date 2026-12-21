@@ -1,6 +1,7 @@
 import { buildAuthEntity } from "../../../../../common/testing";
 import { BadRequestException, ConflictException } from "../../../../../common/exceptions";
 import { LedgerRepository } from "../../../domain/repositories/ledger.repository";
+import { CloseSummaryMailer } from "../../close-summary-mailer.service";
 import { CloseLedgerUsecase } from "../close-ledger.usecase";
 
 const authUser = buildAuthEntity();
@@ -32,7 +33,8 @@ function build(
     findAccountBaseline: jest.fn().mockResolvedValue(extra.baseline ?? null),
     createClose: jest.fn(async (data, _options) => data),
   };
-  return { repo, usecase: new CloseLedgerUsecase(repo as unknown as LedgerRepository) };
+  const mailer = { send: jest.fn() };
+  return { repo, mailer, usecase: new CloseLedgerUsecase(repo as unknown as LedgerRepository, mailer as unknown as CloseSummaryMailer) };
 }
 
 const wallet = { id: WALLET_ID, name: "eSewa", type: "WALLET", isDefault: false, archivedAt: null };
@@ -130,5 +132,15 @@ describe("CloseLedgerUsecase", () => {
     await expect(
       usecase.execute({ closingCounted: 11300, bankCounted: 24700, accounts: [{ accountId: wallet.id, counted: 1 }], note: "" }, authUser)
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("hands a later close to the owner mailer, but not a branch's first", async () => {
+    const later = build({ closedAt: new Date("2026-10-05T18:00:00Z"), closingCounted: 10000, bankCounted: 20000 });
+    await later.usecase.execute({ closingCounted: 11300, bankCounted: 24700, accounts: [], note: "" }, authUser);
+    expect(later.mailer.send).toHaveBeenCalledTimes(1);
+
+    const first = build(null);
+    await first.usecase.execute({ closingCounted: 100, bankCounted: 100, accounts: [], note: "" }, authUser);
+    expect(first.mailer.send).not.toHaveBeenCalled();
   });
 });

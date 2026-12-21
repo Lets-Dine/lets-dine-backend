@@ -23,6 +23,8 @@ export interface IAuthProfile {
   avatarUrl?: string | null;
   /** Only the profile read fills this: whether a manager or owner has set the PIN they approve with. */
   hasApprovalPin?: boolean;
+  /** Only the profile read fills this: whether this member gets the day-close summary email. */
+  dayCloseEmail?: boolean;
   memberId: string;
   restaurantId: string;
   role: StaffRole;

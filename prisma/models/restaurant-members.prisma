@@ -11,6 +11,8 @@ model RestaurantMember {
   grantedPermissions String[]  @default([]) @map("granted_permissions")
   revokedPermissions String[]  @default([]) @map("revoked_permissions")
   isActive           Boolean   @default(true) @map("is_active")
+  /// Whether this person gets the day-close summary email. Only owners are ever mailed; others keep the default untouched.
+  dayCloseEmail      Boolean   @default(true) @map("day_close_email")
   /// Stamped on a successful staff sign-in; feeds "last active" on the platform restaurant list.
   lastSignInAt       DateTime? @map("last_sign_in_at")
   createdAt          DateTime  @default(now()) @map("created_at")

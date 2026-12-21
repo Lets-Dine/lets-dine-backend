@@ -7,6 +7,8 @@ export interface IRestaurantMember {
   restaurantId: string;
   role: StaffRole;
   isActive: boolean;
+  /** Whether they get the day-close summary email (only ever sent to owners). */
+  dayCloseEmail: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

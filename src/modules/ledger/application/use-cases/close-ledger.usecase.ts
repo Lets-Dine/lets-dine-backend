@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { BadRequestException, ConflictException } from "../../../../common/exceptions";
 import { AuthEntity } from "../../../../common/interfaces";
 import { PrismaTransaction } from "../../../../common/prisma";
+import { CloseSummaryMailer } from "../close-summary-mailer.service";
 import { LEDGER_ERROR_MESSAGES } from "../../domain/constants";
 import { ICashClose } from "../../domain/interfaces/ledger.interface";
 import { ICashCloseAccountCreate, ILedgerScope, LedgerRepository } from "../../domain/repositories/ledger.repository";
@@ -21,14 +22,17 @@ import { CloseLedgerInput } from "../../interfaces/http/validations/close-ledger
  */
 @Injectable()
 export class CloseLedgerUsecase {
-  constructor(private readonly ledgerRepository: LedgerRepository) {}
+  constructor(
+    private readonly ledgerRepository: LedgerRepository,
+    private readonly closeSummaryMailer: CloseSummaryMailer
+  ) {}
 
   async execute(dto: CloseLedgerInput, authEntity: AuthEntity): Promise<ICashClose> {
     const scope = { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId };
     const closedBy = { closedBy: authEntity.sub, closedByName: authEntity.name };
 
     // ponytail: two managers closing at the same instant could both build on one previous close; add a per-branch lock if that happens.
-    return this.ledgerRepository.$transaction(async tx => {
+    const { close, last, accounts } = await this.ledgerRepository.$transaction(async tx => {
       const last = await this.ledgerRepository.findLastClose(scope, { tx });
       const closedAt = new Date();
       if (last && (await this.ledgerRepository.countCloses(scope, { tx })) > 1) {
@@ -42,7 +46,7 @@ export class CloseLedgerUsecase {
       const expected = expectedBalances(opening, bankOpening, totals);
       const accounts = await this.countAccounts(dto.accounts, scope, last, closedAt, tx);
 
-      return this.ledgerRepository.createClose(
+      const close = await this.ledgerRepository.createClose(
         {
           ...scope,
           ...totals,
@@ -60,7 +64,11 @@ export class CloseLedgerUsecase {
         },
         { tx, accounts }
       );
+      return { close, last, accounts };
     });
+    // The first close only records opening balances: nothing to report. Not awaited, and the mailer never throws.
+    if (last) void this.closeSummaryMailer.send(close, accounts, last.closedAt);
+    return close;
   }
 
   /** Expected and variance for each counted account. An account never counted before takes its count as its opening, so its variance is zero. */

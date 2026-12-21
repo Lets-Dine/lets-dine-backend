@@ -114,6 +114,7 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
       restaurantId: query.restaurantId,
       ...(query.role && { role: query.role }),
       ...(query.isActive !== undefined && { isActive: query.isActive }),
+      ...(query.dayCloseEmail !== undefined && { dayCloseEmail: query.dayCloseEmail }),
       ...(query.keyword && {
         user: {
           OR: [
@@ -146,6 +147,7 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
       restaurantId: member.restaurantId,
       role: member.role,
       isActive: member.isActive,
+      dayCloseEmail: member.dayCloseEmail,
       name: member.user.name,
       email: member.user.email,
       phone: member.user.phone,

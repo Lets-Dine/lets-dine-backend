@@ -35,6 +35,7 @@ export class FetchAuthProfileUsecase {
       phone: user?.phone ?? null,
       avatarUrl: user?.avatarUrl ?? null,
       hasApprovalPin: current.hasApprovalPin,
+      dayCloseEmail: current.dayCloseEmail,
       memberId: current.id,
       restaurantId: current.restaurantId,
       role: current.role,

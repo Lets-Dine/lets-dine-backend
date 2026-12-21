@@ -22,6 +22,7 @@ function buildMember(overrides: Partial<IStaffMember> = {}): IStaffMember {
     restaurantId: authUser.restaurantId,
     role: StaffRole.STAFF,
     isActive: true,
+    dayCloseEmail: true,
     name: "Bikash Rai",
     email: "bikash@lets-dine.test",
     phone: null,

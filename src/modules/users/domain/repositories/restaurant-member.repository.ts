@@ -13,6 +13,7 @@ export interface IRestaurantMemberCreate {
 }
 
 export type IRestaurantMemberUpdate = Partial<Pick<IRestaurantMemberCreate, "role" | "isActive" | "branchIds">> & {
+  dayCloseEmail?: boolean;
   customRoleId?: string | null;
   grantedPermissions?: Permission[];
   revokedPermissions?: Permission[];
@@ -22,6 +23,7 @@ export interface IStaffMembersFetchQuery {
   restaurantId: string;
   role?: StaffRole;
   isActive?: boolean;
+  dayCloseEmail?: boolean;
   keyword?: string;
 }
 

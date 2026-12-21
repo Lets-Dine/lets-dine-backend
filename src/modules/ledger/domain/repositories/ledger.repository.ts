@@ -62,6 +62,7 @@ export abstract class LedgerRepository {
   abstract countCloses(scope: ILedgerScope, options?: { tx?: PrismaTransaction }): Promise<number>;
   abstract deleteClose(id: string, options?: { tx?: PrismaTransaction }): Promise<void>;
   abstract findBranchTimezone(branchId: string): Promise<string>;
+  abstract findBranchInfo(branchId: string): Promise<{ name: string; timezone: string }>;
   abstract findBranchCreatedAt(branchId: string): Promise<Date>;
   /** The accounts this branch can see: the restaurant's shared ones and its own. Archived accounts are included. */
   abstract findBranchAccounts(scope: ILedgerScope, options?: { tx?: PrismaTransaction }): Promise<IAccountRef[]>;

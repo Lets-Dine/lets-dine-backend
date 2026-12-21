@@ -53,6 +53,11 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return branch?.timezone ?? "Asia/Kathmandu";
   }
 
+  async findBranchInfo(branchId: string): Promise<{ name: string; timezone: string }> {
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { name: true, timezone: true } });
+    return { name: branch?.name ?? "Branch", timezone: branch?.timezone ?? "Asia/Kathmandu" };
+  }
+
   async findBranchCreatedAt(branchId: string): Promise<Date> {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { createdAt: true } });
     return branch?.createdAt ?? new Date();

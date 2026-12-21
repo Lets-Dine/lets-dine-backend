@@ -1,6 +1,9 @@
 import { Module } from "@nestjs/common";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
 import { RestaurantsModule } from "../restaurants/restaurants.module";
+import { AnalyticsModule } from "../analytics/analytics.module";
+import { UsersModule } from "../users/users.module";
+import { CloseSummaryMailer } from "./application/close-summary-mailer.service";
 import { CreateRecurringExpenseUsecase } from "./application/use-cases/create-recurring-expense.usecase";
 import { DeleteRecurringExpenseUsecase } from "./application/use-cases/delete-recurring-expense.usecase";
 import { ListRecurringExpensesUsecase } from "./application/use-cases/list-recurring-expenses.usecase";
@@ -23,13 +26,14 @@ import LedgerRepositoryImpl from "./infrastructure/repositories/ledger.repositor
 import { LedgerController } from "./interfaces/http/ledger.controller";
 
 @Module({
-  imports: [AuditLogsModule, RestaurantsModule],
+  imports: [AuditLogsModule, RestaurantsModule, UsersModule, AnalyticsModule],
   controllers: [LedgerController, RecurringExpenseController],
   providers: [
     GetLedgerSummaryUsecase,
     GetLedgerEntriesUsecase,
     GetCashBookUsecase,
     CloseLedgerUsecase,
+    CloseSummaryMailer,
     ReopenLedgerUsecase,
     ListClosesUsecase,
     CreateExpenseUsecase,

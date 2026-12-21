@@ -47,3 +47,13 @@ describe("renderEmailLayout", () => {
     expect(escapeHtml(`&<>"'`)).toBe("&amp;&lt;&gt;&quot;&#39;");
   });
 });
+
+describe("logoTile", () => {
+  const { logoTile } = jest.requireActual("../email-blocks");
+
+  it("renders only for a plain http(s) address", () => {
+    expect(logoTile("https://cdn.test/a.png", "Momo")).toContain('src="https://cdn.test/a.png"');
+    expect(logoTile("javascript:alert(1)", "Momo")).toBe("");
+    expect(logoTile(null, "Momo")).toBe("");
+  });
+});

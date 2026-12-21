@@ -85,7 +85,7 @@ export class AuthController {
   async updateProfile(
     @Body() dto: UpdateOwnProfileDto,
     @AuthUser() authEntity: AuthEntity
-  ): Promise<IHttpResponse<{ name: string; phone: string | null; avatarUrl: string | null }>> {
+  ): Promise<IHttpResponse<{ name: string; phone: string | null; avatarUrl: string | null; dayCloseEmail?: boolean }>> {
     const updated = await this.updateOwnProfileUsecase.execute(dto, authEntity);
     return buildHttpResponse(updated, AUTH_SUCCESS_MESSAGES.PROFILE_UPDATED);
   }
