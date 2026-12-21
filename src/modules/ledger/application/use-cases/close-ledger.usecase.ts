@@ -15,8 +15,9 @@ import { CloseLedgerInput } from "../../interfaces/http/validations/close-ledger
  * has no period behind it — it only records the opening drawer and bank balances, so sales made before the books
  * were started never count against the drawer.
  *
- * Any account named in `accounts` is counted too: its expected balance is its last counted balance rolled forward by
- * the movements since, and the difference is its variance. An account not named keeps showing movements only.
+ * When `accounts` is given, every live account is counted: its expected balance is its last counted balance rolled forward by
+ * the movements since, and the difference is its variance. A live account not named counts as 0. Without `accounts` (the plain
+ * drawer/bank cash-up) no account is counted and each keeps showing movements only.
  */
 @Injectable()
 export class CloseLedgerUsecase {
@@ -73,9 +74,16 @@ export class CloseLedgerUsecase {
     const rows: ICashCloseAccountCreate[] = [];
     if (counts.length === 0) return rows;
     const accounts = await this.ledgerRepository.findBranchAccounts(scope, { tx });
-    for (const { accountId, counted } of counts) {
+    for (const { accountId } of counts) {
       const account = accounts.find(a => a.id === accountId);
       if (!account || account.archivedAt) throw new BadRequestException(LEDGER_ERROR_MESSAGES.ACCOUNT_NOT_COUNTABLE);
+    }
+    // A per-account cash-up counts every live account: one left out (blank or 0 on the form) was counted as 0, so it still gets
+    // its row and the next period opens from it.
+    const given = new Map(counts.map(c => [c.accountId, c.counted]));
+    for (const account of accounts.filter(a => a.archivedAt === null)) {
+      const accountId = account.id;
+      const counted = given.get(accountId) ?? 0;
       const row = await this.ledgerRepository.findAccountBaseline(scope, accountId, closedAt, { tx });
       const baseline = resolveBaseline(account, row, last, legacyCountCovers(account, accounts));
       const expected = baseline

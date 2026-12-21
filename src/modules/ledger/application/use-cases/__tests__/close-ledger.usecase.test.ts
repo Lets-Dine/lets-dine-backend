@@ -104,6 +104,23 @@ describe("CloseLedgerUsecase", () => {
     expect(repo.createClose.mock.calls[0][1]?.accounts).toEqual([{ accountId: wallet.id, expected: 1500, counted: 1500, variance: 0 }]);
   });
 
+  it("counts a live account left out of a per-account cash-up as 0, and skips archived ones", async () => {
+    const drawer = { id: "22222222-2222-4222-8222-222222222222", name: "Drawer", type: "CASH", isDefault: true, archivedAt: null };
+    const old = { id: "33333333-3333-4333-8333-333333333333", name: "Old", type: "BANK", isDefault: false, archivedAt: new Date("2026-09-01T00:00:00Z") };
+    const { repo, usecase } = build({ closedAt: new Date("2026-10-05T18:00:00Z"), closingCounted: 10000, bankCounted: 20000 }, 2, {
+      accounts: [drawer, wallet, old],
+      baseline: null,
+    });
+
+    await usecase.execute({ closingCounted: 10000, bankCounted: 0, accounts: [{ accountId: drawer.id, counted: 10000 }], note: "" }, authUser);
+
+    // The default drawer rolls forward from the last close's drawer count; the wallet, left blank, is counted as 0.
+    expect(repo.createClose.mock.calls[0][1]?.accounts).toEqual([
+      { accountId: drawer.id, expected: 10000, counted: 10000, variance: 0 },
+      { accountId: wallet.id, expected: 0, counted: 0, variance: 0 },
+    ]);
+  });
+
   it("refuses to count an archived or unknown account", async () => {
     const archived = { ...wallet, archivedAt: new Date("2026-09-01T00:00:00Z") };
     const { usecase } = build({ closedAt: new Date("2026-10-05T18:00:00Z"), closingCounted: 10000, bankCounted: 20000 }, 2, {
