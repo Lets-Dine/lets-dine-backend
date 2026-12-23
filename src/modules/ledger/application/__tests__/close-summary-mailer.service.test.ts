@@ -3,6 +3,7 @@ import { RestaurantRepository } from "../../../restaurants/domain/repositories/r
 import { RestaurantMemberRepository } from "../../../users/domain/repositories/restaurant-member.repository";
 import { ICashClose } from "../../domain/interfaces/ledger.interface";
 import { AnalyticsRepository } from "../../../analytics/domain/repositories/analytics.repository";
+import { InventoryRepository } from "../../../inventory/domain/repositories/inventory.repository";
 import { LedgerRepository } from "../../domain/repositories/ledger.repository";
 import { CloseSummaryMailer } from "../close-summary-mailer.service";
 
@@ -52,6 +53,11 @@ function build(owners: { id?: string; email: string }[], analytics: object = def
     { findById: jest.fn().mockResolvedValue({ name: "Momo House", currency: "NPR", logoUrl: "https://cdn.test/momo.png" }) } as unknown as RestaurantRepository,
     { fetchAll } as unknown as RestaurantMemberRepository,
     analytics as unknown as AnalyticsRepository,
+    {
+      findIngredients: jest.fn().mockResolvedValue([{ name: "Flour", unit: "g", quantity: 0, parLevel: 5000 }, { name: "Milk", unit: "ml", quantity: 1500, parLevel: 4000 }]),
+      findExpiringLots: jest.fn().mockResolvedValue([{ name: "Cream", value: 4200 }]),
+      findWaste: jest.fn().mockResolvedValue([]),
+    } as unknown as InventoryRepository,
     email as unknown as EmailService
   );
   return { mailer, email, fetchAll };
@@ -68,6 +74,20 @@ describe("CloseSummaryMailer", () => {
     expect(mail.subject).toContain("short 1 npr");
     expect(mail.text).toContain("eSewa: expected 9, counted 8, short 1");
     expect(mail.text).not.toContain("Cash drawer");
+  });
+
+  it("warns about stock that is out, low or expiring, and drops the section when stock cannot be read", async () => {
+    const { mailer, email } = build([{ email: "a@x.com" }]);
+    await mailer.send(close, [], SINCE);
+    const { text } = email.send.mock.calls[0][0];
+    expect(text).toContain("Out of stock: Flour");
+    expect(text).toContain("Running low: Milk (1.5 L)");
+    expect(text).toContain("Expiring within 3 days: Cream");
+
+    const broken = build([{ email: "a@x.com" }]);
+    (broken.mailer as unknown as { inventoryRepository: { findIngredients: jest.Mock } }).inventoryRepository.findIngredients.mockRejectedValue(new Error("db"));
+    await broken.mailer.send(close, [], SINCE);
+    expect(broken.email.send.mock.calls[0][0].text).not.toContain("Stock to watch");
   });
 
   it("falls back to the drawer and bank on a plain cash-up", async () => {

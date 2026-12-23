@@ -1,13 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { StaffRole } from "@prisma/client";
 import { EmailService } from "../../../common/email";
-import { dayCloseEmail, IDayStats } from "../../../common/email/templates/day-close.email";
+import { dayCloseEmail, IDayStats, IStockWatch } from "../../../common/email/templates/day-close.email";
 import { AnalyticsRepository } from "../../analytics/domain/repositories/analytics.repository";
+import { InventoryRepository } from "../../inventory/domain/repositories/inventory.repository";
+import { summarizeWaste } from "../../inventory/domain/utils/waste.util";
 import { RestaurantRepository } from "../../restaurants/domain/repositories/restaurant.repository";
 import { RestaurantMemberRepository } from "../../users/domain/repositories/restaurant-member.repository";
 import { ICashClose } from "../domain/interfaces/ledger.interface";
 import { ICashCloseAccountCreate, LedgerRepository } from "../domain/repositories/ledger.repository";
-import { busiestHour, orderMix, percentChange } from "../domain/utils/day-stats.util";
+import { busiestHour, orderMix, percentChange, stockWatch } from "../domain/utils/day-stats.util";
 
 /** Emails the restaurant's owners a summary when a branch closes its books. Never throws: a mail problem must not undo a cash close. */
 @Injectable()
@@ -19,6 +21,7 @@ export class CloseSummaryMailer {
     private readonly restaurantRepository: RestaurantRepository,
     private readonly memberRepository: RestaurantMemberRepository,
     private readonly analyticsRepository: AnalyticsRepository,
+    private readonly inventoryRepository: InventoryRepository,
     private readonly emailService: EmailService
   ) {}
 
@@ -36,6 +39,7 @@ export class CloseSummaryMailer {
       if (!restaurant || owners.rows.length === 0) return;
 
       const stats = await this.collectStats(close, since, branch.timezone);
+      const stock = await this.collectStock(close, since);
       const names = new Map(accountRefs.map(a => [a.id, a.name]));
       // A plain cash-up counts no accounts, so show the drawer and the bank the way the close recorded them.
       const accounts = countedAccounts.length
@@ -62,6 +66,7 @@ export class CloseSummaryMailer {
         accounts,
         note: close.note,
         stats,
+        stock: stock ?? undefined,
       });
       const results = await Promise.allSettled(owners.rows.map(o => this.emailService.send({ ...mail, to: o.email })));
       results.forEach((r, i) => {
@@ -100,6 +105,23 @@ export class CloseSummaryMailer {
     } catch (error) {
       this.logger.warn(`Order figures for branch ${close.branchId} left out of the day-close summary: ${(error as Error).message}`);
       return undefined;
+    }
+  }
+
+  /** Stock worth a look, for the branch that closed. Any failure drops the section, never the email. */
+  private async collectStock(close: ICashClose, since: Date): Promise<IStockWatch | null> {
+    try {
+      const day = 24 * 60 * 60 * 1000;
+      const [ingredients, expiring, waste] = await Promise.all([
+        this.inventoryRepository.findIngredients(close.branchId),
+        // Expiry days are midnight UTC; stock that expires up to 3 days out, or already has, is listed.
+        this.inventoryRepository.findExpiringLots(close.branchId, new Date(close.closedAt.getTime() + 3 * day)),
+        this.inventoryRepository.findWaste(close.branchId, since, close.closedAt),
+      ]);
+      return stockWatch(ingredients, expiring, summarizeWaste(waste));
+    } catch (error) {
+      this.logger.warn(`Stock figures for branch ${close.branchId} left out of the day-close summary: ${(error as Error).message}`);
+      return null;
     }
   }
 }

@@ -61,6 +61,6 @@ import { InventoryController } from "./interfaces/http/inventory.controller";
     { provide: InventoryRepository, useExisting: InventoryRepositoryImpl },
   ],
   // Orders calls `InventoryService.consumeForItem` inside its own transaction.
-  exports: [InventoryService],
+  exports: [InventoryService, InventoryRepository],
 })
 export class InventoryModule {}

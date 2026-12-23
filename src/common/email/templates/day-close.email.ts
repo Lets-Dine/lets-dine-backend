@@ -22,6 +22,19 @@ export interface IDayStats {
   busiestHour: { hour: number; orders: number } | null;
 }
 
+/** Stock that needs a look. Warns only: every list is capped, empty parts are left out. */
+export interface IStockWatch {
+  /** Ingredients at zero or below, and those under their low-stock line but not out. Lists hold the worst few. */
+  outCount: number;
+  lowCount: number;
+  out: string[];
+  low: { name: string; quantity: string }[];
+  /** Stock past or near its best-before day. */
+  expiring: { count: number; value: number; unpriced: boolean; names: string[] } | null;
+  /** Thrown away since the last close; `cost` is a floor when `unpriced` entries exist. */
+  waste: { count: number; cost: number; unpriced: boolean; topReason: string; topIngredient: string } | null;
+}
+
 export interface IDayCloseEmail {
   restaurantName: string;
   /** The restaurant's own logo, when it has set one. */
@@ -46,6 +59,7 @@ export interface IDayCloseEmail {
   note: string;
   /** Left out when the figures could not be read. */
   stats?: IDayStats;
+  stock?: IStockWatch;
 }
 
 /** Counted minus expected, so a negative variance is a shortfall. */
@@ -92,6 +106,16 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
     : [];
   const dishRows: IRow[] = (s?.topDishes ?? []).map(t => ({ cells: [t.name, `${t.units} sold`, money(t.revenue)] }));
   const mixRows: IRow[] = (s?.mix ?? []).map(m => ({ cells: [m.label, `${m.orders} orders`, money(m.total)] }));
+  const k = d.stock;
+  const names = (xs: string[], total: number) => xs.join(", ") + (total > xs.length ? ` and ${total - xs.length} more` : "");
+  const stockRows: IRow[] = k
+    ? [
+        ...(k.outCount ? [{ cells: ["Out of stock", names(k.out, k.outCount)], tone: "bad" as const }] : []),
+        ...(k.lowCount ? [{ cells: ["Running low", names(k.low.map(l => `${l.name} (${l.quantity})`), k.lowCount)] }] : []),
+        ...(k.expiring ? [{ cells: ["Expiring within 3 days", `${names(k.expiring.names, k.expiring.count)} - ${k.expiring.unpriced ? "at least " : ""}${money(k.expiring.value)}`] }] : []),
+        ...(k.waste ? [{ cells: ["Thrown away today", `${k.waste.unpriced ? "at least " : ""}${money(k.waste.cost)} - mostly ${k.waste.topIngredient} (${k.waste.topReason})`] }] : []),
+      ]
+    : [];
   const movements: IRow[] = [
     ...(d.deposits ? [{ cells: ["Cash moved to the bank", money(d.deposits)] }] : []),
     ...(d.withdrawals ? [{ cells: ["Bank money moved to the drawer", money(d.withdrawals)] }] : []),
@@ -115,6 +139,7 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
     ...(glance.length ? ["", "Orders:", ...glance.map(r => r.cells.filter(Boolean).join(" - "))] : []),
     ...(dishRows.length ? ["", "Top dishes:", ...dishRows.map(r => r.cells.join(" - "))] : []),
     ...(mixRows.length ? ["", "Order mix:", ...mixRows.map(r => r.cells.join(" - "))] : []),
+    ...(stockRows.length ? ["", "Stock to watch:", ...stockRows.map(r => r.cells.join(": "))] : []),
     "",
     `Accounts (${d.currency}):`,
     ...d.accounts.map(a => `${a.name}: expected ${formatMinor(a.expected)}, counted ${formatMinor(a.counted)}, ${a.variance === 0 ? "balanced" : shortOrOver(a.variance).toLowerCase()}`),
@@ -142,6 +167,7 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
         ...(glance.length ? [section("Orders", rows(glance))] : []),
         ...(dishRows.length ? [section("Top dishes", rows(dishRows))] : []),
         ...(mixRows.length ? [section("Order mix", rows(mixRows))] : []),
+        ...(stockRows.length ? [section("Stock to watch", rows(stockRows))] : []),
         ...(movements.length ? [section("Money moved", rows(movements))] : []),
         section("Accounts", rows(accountRows, ["Account", "Expected", "Counted", "Difference"])),
         ...(d.note ? [quote(d.closedByName ? `Note from ${d.closedByName}` : "Note", d.note)] : []),

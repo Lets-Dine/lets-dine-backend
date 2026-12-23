@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
 import { RestaurantsModule } from "../restaurants/restaurants.module";
+import { InventoryModule } from "../inventory/inventory.module";
 import { AnalyticsModule } from "../analytics/analytics.module";
 import { UsersModule } from "../users/users.module";
 import { CloseSummaryMailer } from "./application/close-summary-mailer.service";
@@ -26,7 +27,7 @@ import LedgerRepositoryImpl from "./infrastructure/repositories/ledger.repositor
 import { LedgerController } from "./interfaces/http/ledger.controller";
 
 @Module({
-  imports: [AuditLogsModule, RestaurantsModule, UsersModule, AnalyticsModule],
+  imports: [AuditLogsModule, RestaurantsModule, UsersModule, AnalyticsModule, InventoryModule],
   controllers: [LedgerController, RecurringExpenseController],
   providers: [
     GetLedgerSummaryUsecase,
