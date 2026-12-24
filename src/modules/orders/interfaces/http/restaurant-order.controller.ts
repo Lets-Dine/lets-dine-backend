@@ -3,7 +3,7 @@ import { AbilityGuard, AuthGuard, AuthUser, CheckPolicies, checkPermissionRules 
 import { type AuthEntity, IHttpResponse, PaginatedResponse } from "../../../../common/interfaces";
 import { ParseUuidPipe } from "../../../../common/pipes";
 import { buildHttpResponse } from "../../../../common/utils";
-import { AddOrderItemDto } from "../../application/dto/add-order-item.dto";
+import { AddOrderItemDto, AddOrderItemsDto } from "../../application/dto/add-order-item.dto";
 import { AdvanceOrderItemStatusDto } from "../../application/dto/advance-order-item-status.dto";
 import { CancelOrderDto } from "../../application/dto/cancel-order.dto";
 import { CreateStaffOrderDto } from "../../application/dto/create-staff-order.dto";
@@ -100,6 +100,32 @@ export class RestaurantOrderController {
     @AuthUser() authEntity: AuthEntity
   ): Promise<IHttpResponse<IOrderWithItems>> {
     const order = await this.addOrderItemUsecase.execute(tableId, dto, authEntity);
+    return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_ITEM_ADDED);
+  }
+
+  /** Several dishes onto the table's open order in one send, so the kitchen gets one KOT. */
+  @Post("/table/:tableId/items/batch")
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async addItems(
+    @Param("tableId", ParseUuidPipe) tableId: string,
+    @Body() dto: AddOrderItemsDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems>> {
+    const order = await this.addOrderItemUsecase.executeMany(tableId, dto.lines, authEntity);
+    return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_ITEM_ADDED);
+  }
+
+  /** Pickup/delivery orders have no table: the dish goes onto the order itself. */
+  @Post("/:id/items")
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["orders:advance"]]))
+  async addItemToOrder(
+    @Param("id", ParseUuidPipe) id: string,
+    @Body() dto: AddOrderItemsDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems>> {
+    const order = await this.addOrderItemUsecase.executeForOrder(id, dto.lines, authEntity);
     return buildHttpResponse(order, ORDER_SUCCESS_MESSAGES.ORDER_ITEM_ADDED);
   }
 

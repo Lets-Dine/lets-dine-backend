@@ -9,6 +9,7 @@ import {
   CreatePartnerDto,
   CreateRiderDto,
   RecordSettlementDto,
+  ReopenDeliveryOrderDto,
   SetDeliveryDiscountDto,
   SettleDeliveryOrderDto,
   StatementQueryDto,
@@ -26,6 +27,7 @@ import { GetDispatchCouriersUsecase } from "../../application/use-cases/get-disp
 import { GetOrderAssignmentUsecase } from "../../application/use-cases/get-order-assignment.usecase";
 import { StepBackDeliveryUsecase } from "../../application/use-cases/step-back-delivery.usecase";
 import { SetDeliveryDiscountUsecase } from "../../application/use-cases/set-delivery-discount.usecase";
+import { ReopenDeliveryOrderUsecase } from "../../application/use-cases/reopen-delivery-order.usecase";
 import { SettleDeliveryOrderUsecase } from "../../application/use-cases/settle-delivery-order.usecase";
 import { RecordSettlementUsecase } from "../../application/use-cases/record-settlement.usecase";
 import { UpdatePartnerUsecase } from "../../application/use-cases/update-partner.usecase";
@@ -67,7 +69,8 @@ export class DeliveryController {
     private readonly settleDeliveryOrderUsecase: SettleDeliveryOrderUsecase,
     private readonly recordSettlementUsecase: RecordSettlementUsecase,
     private readonly setDeliveryDiscountUsecase: SetDeliveryDiscountUsecase,
-    private readonly stepBackDeliveryUsecase: StepBackDeliveryUsecase
+    private readonly stepBackDeliveryUsecase: StepBackDeliveryUsecase,
+    private readonly reopenDeliveryOrderUsecase: ReopenDeliveryOrderUsecase
   ) {}
 
   /** The listing: couriers with balances, no history. A courier's page reads its detail and statement apart. */
@@ -239,6 +242,18 @@ export class DeliveryController {
       await this.settleDeliveryOrderUsecase.execute(orderId, dto, authEntity),
       DELIVERY_SUCCESS_MESSAGES.ORDER_SETTLED
     );
+  }
+
+  /** Undoes a settlement (credit notes for what was collected) and returns the order to SETTLE, to be corrected and settled again. Manager only. */
+  @Post("orders/:orderId/reopen")
+  @UseGuards(...GUARDS)
+  @CheckPolicies(checkPermissionRules([["ledger:manage"]]))
+  async reopenOrder(
+    @Param("orderId", ParseUuidPipe) orderId: string,
+    @Body() dto: ReopenDeliveryOrderDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems>> {
+    return buildHttpResponse(await this.reopenDeliveryOrderUsecase.execute(orderId, dto, authEntity), DELIVERY_SUCCESS_MESSAGES.REOPENED);
   }
 
   @Post("settlements")

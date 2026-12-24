@@ -133,4 +133,6 @@ export abstract class PaymentRepository {
     options?: { tx?: PrismaTransaction }
   ): Promise<{ orderItemId: string | null; quantity: number }[]>;
   abstract findBySessionId(sessionId: string): Promise<IPaymentWithItems | null>;
+  /** Frees a reversed bill's retry key (a delivery's dispatch key) so the order can be billed afresh. */
+  abstract retireKey(paymentId: string, options: { tx: PrismaTransaction }): Promise<void>;
 }

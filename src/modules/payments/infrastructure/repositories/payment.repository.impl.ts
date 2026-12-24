@@ -348,6 +348,10 @@ class PaymentRepositoryImpl implements PaymentRepository {
     return rows.map(row => ({ orderItemId: row.orderItemId, quantity: row._sum.quantity ?? 0 }));
   }
 
+  async retireKey(paymentId: string, options: { tx: PrismaTransaction }): Promise<void> {
+    await options.tx.$executeRaw`UPDATE "public"."payments" SET "idempotency_key" = "idempotency_key" || ':reversed' WHERE "id" = ${paymentId}::uuid AND "idempotency_key" IS NOT NULL`;
+  }
+
   async findBySessionId(sessionId: string): Promise<IPaymentWithItems | null> {
     const found = await this.prisma.payment.findFirst({ where: { sessionId }, orderBy: { createdAt: "desc" }, include: WITH_CUSTOMER });
     return found && withCustomerName(found);

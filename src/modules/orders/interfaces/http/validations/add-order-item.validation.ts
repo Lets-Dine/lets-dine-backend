@@ -16,3 +16,10 @@ export const addOrderItemSchema = z.object({
 });
 
 export type AddOrderItemInput = z.infer<typeof addOrderItemSchema>;
+
+/** Several dishes (with quantities) onto an existing pick-up/delivery order in one send, so they share one KOT. */
+export const addOrderItemsSchema = z.object({
+  lines: z.array(addOrderItemSchema.extend({ quantity: z.number().int().min(1).max(50).default(1) })).min(1).max(50),
+});
+
+export type AddOrderItemsInput = z.infer<typeof addOrderItemsSchema>;

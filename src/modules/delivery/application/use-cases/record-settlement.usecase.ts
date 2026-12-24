@@ -34,10 +34,12 @@ export class RecordSettlementUsecase {
     const { payFromAccountId, ...dto } = input;
     const scope = { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId };
 
-    // A courier's cash comes in when each order is settled (`SettleDeliveryOrderUsecase`), where it is booked as the
-    // order's payment. What is left to settle on its own is the fees the branch owes, paid in full or in part.
-    if (dto.direction === DeliverySettlementDirection.COLLECT) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.COLLECT_AT_ORDER);
-    if (dto.offset > 0) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.NO_NETTING);
+    // A courier's cash is booked as the order's payment when it is settled (`SettleDeliveryOrderUsecase`). Cash handed over only
+    // later (a courier who returned less than they collected) is received here: it moves no money in the cash book, since the sale
+    // already counted it, but a fee netted off it is a real expense. A payout, by contrast, can't net cash off.
+    // Cash is received as cash: the sale already put it in the drawer, so a bank transfer here would leave the bank short.
+    if (dto.direction === DeliverySettlementDirection.COLLECT && dto.method !== DeliverySettlementMethod.CASH) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.COLLECT_IN_CASH);
+    if (dto.direction === DeliverySettlementDirection.PAYOUT && dto.offset > 0) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.NO_NETTING);
 
     const account =
       dto.accountKind === DeliveryAccountKind.PARTNER
@@ -67,7 +69,12 @@ export class RecordSettlementUsecase {
         { tx }
       );
       const courierName = (account as { name: string }).name;
-      for (const posting of ledgerPostingsFor(settlement)) {
+      const collecting = dto.direction === DeliverySettlementDirection.COLLECT;
+      // Cash received later was already counted in the sale; only the fee netted off it is posted.
+      const postings = collecting
+        ? ledgerPostingsFor(settlement).filter(posting => posting.kind === "EXPENSE")
+        : ledgerPostingsFor(settlement);
+      for (const posting of postings) {
         await this.ledgerRepository.createExpense(
           {
             ...scope,

@@ -44,7 +44,17 @@ export const DELIVERY_ERROR_MESSAGES = {
     key: "DELIVERY_CANT_STEP_BACK",
     message: "Only an order that is out for delivery, or delivered but not yet settled, can be stepped back",
   },
+  CANT_REOPEN: {
+    key: "DELIVERY_CANT_REOPEN",
+    message: "Only a settled delivery whose bill was collected in full, and not yet refunded, can be reopened",
+  },
+  CREDIT_AFTER_CASH: {
+    key: "DELIVERY_CREDIT_AFTER_CASH",
+    message: "The courier already handed over this order's cash, so it can't be left on credit",
+  },
+  COLLECT_IN_CASH: { key: "DELIVERY_COLLECT_IN_CASH", message: "A courier hands cash over as cash. Record it as cash." },
   NO_NETTING: { key: "DELIVERY_NO_NETTING", message: "A payment to a courier can't be netted off cash" },
+  PAID_MORE_THAN_DUE: { key: "DELIVERY_PAID_MORE_THAN_DUE", message: "The payments add up to more than was due at the door" },
   SETTLE_TOO_MUCH_CASH: { key: "DELIVERY_SETTLE_TOO_MUCH_CASH", message: "That is more cash than they are holding" },
   SETTLE_TOO_MUCH_FEES: { key: "DELIVERY_SETTLE_TOO_MUCH_FEES", message: "That is more than you owe them" },
 };

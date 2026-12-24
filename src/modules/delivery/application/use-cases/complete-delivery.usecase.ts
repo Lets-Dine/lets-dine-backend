@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { ConflictException } from "../../../../common/exceptions";
+import { DELIVERY_ERROR_MESSAGES } from "../../domain/constants";
 import { AuthEntity } from "../../../../common/interfaces";
 import { IDeliveryAssignment } from "../../domain/interfaces/delivery.interface";
 import { DeliveryRepository } from "../../domain/repositories/delivery.repository";
@@ -18,6 +20,9 @@ export class CompleteDeliveryUsecase {
       orderId
     );
     if (!open) return null;
-    return this.deliveryRepository.completeAssignment(open.id, dto.cashCollected, authEntity.sub, dto.paymentMethodConfigId, dto.paymentAccountId);
+    // Cash the courier took plus what was paid the restaurant directly can never be more than was due at the door.
+    const direct = (dto.tenders ?? []).reduce((sum, part) => sum + part.amount, 0);
+    if (open.cashToCollect > 0 && Math.min(dto.cashCollected, open.cashToCollect) + direct > open.cashToCollect) throw new ConflictException(DELIVERY_ERROR_MESSAGES.PAID_MORE_THAN_DUE);
+    return this.deliveryRepository.completeAssignment(open.id, dto.cashCollected, authEntity.sub, dto.paymentMethodConfigId, dto.paymentAccountId, dto.tenders);
   }
 }

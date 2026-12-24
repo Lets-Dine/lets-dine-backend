@@ -43,6 +43,9 @@ model DeliveryAssignment {
   paymentMethodConfigId String?                  @map("payment_method_config_id") @db.Uuid
   /// The account that payment went into, when the method lets it go to another account than its own.
   paymentAccountId      String?                  @map("payment_account_id") @db.Uuid
+  /// Payments the customer made straight to the restaurant at the door (QR, card, wallet) besides any cash the courier took.
+  /// An array of { paymentMethodConfigId?, method?, amount }; settling reads it back so nothing is entered twice. Null = none.
+  splitTenders          Json?                    @map("split_tenders")
   createdAt             DateTime                 @default(now()) @map("created_at")
   updatedAt             DateTime                 @updatedAt @map("updated_at")
   createdBy             String?                  @map("created_by") @db.Uuid

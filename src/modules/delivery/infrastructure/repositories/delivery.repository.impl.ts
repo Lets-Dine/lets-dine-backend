@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { DeliveryAccountKind, DeliveryAssignmentStatus, DeliverySettlement, DeliverySettlementDirection } from "@prisma/client";
+import { DeliveryAccountKind, DeliveryAssignmentStatus, DeliverySettlement, DeliverySettlementDirection, Prisma } from "@prisma/client";
 import { PrismaService, PrismaTransaction } from "../../../../common/prisma";
 import {
   IDeliveryAssignment,
@@ -148,17 +148,17 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     return (options?.tx ?? this.prisma).deliveryAssignment.create({ data: { ...data, updatedBy: data.createdBy } });
   }
 
-  async completeAssignment(id: string, cashCollected: number, actorId: string, paymentMethodConfigId?: string | null, paymentAccountId?: string | null): Promise<IDeliveryAssignment> {
+  async completeAssignment(id: string, cashCollected: number, actorId: string, paymentMethodConfigId?: string | null, paymentAccountId?: string | null, splitTenders?: unknown[] | null): Promise<IDeliveryAssignment> {
     return this.prisma.deliveryAssignment.update({
       where: { id },
-      data: { status: DeliveryAssignmentStatus.DELIVERED, deliveredAt: new Date(), cashCollected, paymentMethodConfigId: paymentMethodConfigId ?? null, paymentAccountId: paymentAccountId ?? null, updatedBy: actorId },
+      data: { status: DeliveryAssignmentStatus.DELIVERED, deliveredAt: new Date(), cashCollected, paymentMethodConfigId: paymentMethodConfigId ?? null, paymentAccountId: paymentAccountId ?? null, splitTenders: splitTenders?.length ? (splitTenders as Prisma.InputJsonValue) : Prisma.DbNull, updatedBy: actorId },
     });
   }
 
   async reopenAssignment(id: string, actorId: string, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment> {
     return (options?.tx ?? this.prisma).deliveryAssignment.update({
       where: { id },
-      data: { status: DeliveryAssignmentStatus.ASSIGNED, deliveredAt: null, cashCollected: null, paymentMethodConfigId: null, paymentAccountId: null, updatedBy: actorId },
+      data: { status: DeliveryAssignmentStatus.ASSIGNED, deliveredAt: null, cashCollected: null, paymentMethodConfigId: null, paymentAccountId: null, splitTenders: Prisma.DbNull, updatedBy: actorId },
     });
   }
 
@@ -184,6 +184,11 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
       paidOut: sumOf(DeliverySettlementDirection.PAYOUT),
       offsets: settled.reduce((sum, row) => sum + (row._sum.offset ?? 0), 0),
     };
+  }
+
+  async sumOrderSettlements(orderId: string, direction: DeliverySettlementDirection, options?: { tx?: PrismaTransaction }): Promise<number> {
+    const sum = await (options?.tx ?? this.prisma).deliverySettlement.aggregate({ where: { orderId, direction }, _sum: { amount: true } });
+    return sum._sum.amount ?? 0;
   }
 
   async createSettlement(data: ISettlementCreate, options?: { tx?: PrismaTransaction }): Promise<IDeliverySettlement> {

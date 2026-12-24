@@ -35,6 +35,7 @@ export const ORDER_ERROR_MESSAGES = {
     message: "Seat this table before adding an order",
   },
   ITEM_NOT_FOUND: { key: "ORDER_ITEM_NOT_FOUND", message: "That item is no longer on the bill" },
+  ITEM_NOT_ADDABLE: { key: "ORDER_ITEM_NOT_ADDABLE", message: "Dishes can only be added to a pick-up or delivery order that is still being prepared and not yet billed" },
   ITEM_BILLED: { key: "ORDER_ITEM_BILLED", message: "That item is already on a paid part of a split bill" },
   MOVE_SAME_TABLE: { key: "ORDER_MOVE_SAME_TABLE", message: "Choose a different table to move this dish to" },
   MOVE_DINE_IN_ONLY: { key: "ORDER_MOVE_DINE_IN_ONLY", message: "Only open, unpaid dine-in table items can be moved between tables" },

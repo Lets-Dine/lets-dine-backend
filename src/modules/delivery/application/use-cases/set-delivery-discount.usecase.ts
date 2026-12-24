@@ -58,9 +58,14 @@ export class SetDeliveryDiscountUsecase {
       const wentOut =
         (await this.deliveryRepository.findDeliveredAssignment(scope, order.id, { tx })) !== null ||
         (await this.paymentRepository.findByIdempotencyKey(scope.restaurantId, dispatchKey(order.id), { tx })) !== null;
-      if (!OPEN.has(order.status) || wentOut) throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_TOO_LATE);
-      // The courier's cash to collect was agreed against the old total when they were assigned.
-      if (await this.deliveryRepository.findOpenAssignment(scope, order.id, { tx })) throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_AFTER_ASSIGN);
+      // A settlement a manager has reopened has no live bill left (the old one was refunded in full), so the total can still be corrected.
+      const latest = order.status === OrderStatus.SETTLE ? await this.paymentRepository.findBySessionId(order.sessionId) : null;
+      const reopened = latest !== null && latest.paidAmount > 0 && latest.refundedAmount >= latest.paidAmount;
+      if (!reopened) {
+        if (!OPEN.has(order.status) || wentOut) throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_TOO_LATE);
+        // The courier's cash to collect was agreed against the old total when they were assigned.
+        if (await this.deliveryRepository.findOpenAssignment(scope, order.id, { tx })) throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_AFTER_ASSIGN);
+      }
 
       const restaurant = await this.restaurantRepository.findByIdForBranch(order.restaurantId, order.branchId, { tx });
       if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);

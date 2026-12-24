@@ -17,6 +17,7 @@ import { GetCourierStatementUsecase } from "./application/use-cases/get-courier-
 import { GetDeliveryOverviewUsecase } from "./application/use-cases/get-delivery-overview.usecase";
 import { GetDispatchCouriersUsecase } from "./application/use-cases/get-dispatch-couriers.usecase";
 import { GetOrderAssignmentUsecase } from "./application/use-cases/get-order-assignment.usecase";
+import { ReopenDeliveryOrderUsecase } from "./application/use-cases/reopen-delivery-order.usecase";
 import { StepBackDeliveryUsecase } from "./application/use-cases/step-back-delivery.usecase";
 import { SetDeliveryDiscountUsecase } from "./application/use-cases/set-delivery-discount.usecase";
 import { SettleDeliveryOrderUsecase } from "./application/use-cases/settle-delivery-order.usecase";
@@ -45,6 +46,7 @@ import { DeliveryController } from "./interfaces/http/delivery.controller";
     SettleDeliveryOrderUsecase,
     SetDeliveryDiscountUsecase,
     StepBackDeliveryUsecase,
+    ReopenDeliveryOrderUsecase,
     DeliveryPaymentService,
     DispatchPaymentListener,
     RecordSettlementUsecase,

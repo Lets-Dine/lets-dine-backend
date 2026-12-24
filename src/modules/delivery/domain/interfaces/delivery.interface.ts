@@ -65,6 +65,8 @@ export interface IDeliveryAssignment {
   cashCollected: number | null;
   paymentMethodConfigId: string | null;
   paymentAccountId: string | null;
+  /** What the customer paid the restaurant directly at the door, besides courier cash: `{ paymentMethodConfigId?, method?, amount }[]`. */
+  splitTenders: unknown | null;
 }
 
 export interface IDeliverySettlement {

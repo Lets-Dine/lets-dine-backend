@@ -45,6 +45,25 @@ export class LoyaltyService {
     return points;
   }
 
+  /** Takes back the points a bill earned (a reopened delivery is billed afresh, and earns again). Once per bill; a no-op when it earned none. */
+  async reverseForPayment(payment: { id: string; restaurantId: string; customerId: string | null; orderId: string }, tx: PrismaTransaction): Promise<void> {
+    if (!payment.customerId) return;
+    const points = await this.loyaltyRepository.sumEarnedForPayment(payment.id, { tx });
+    if (points <= 0) return;
+    await this.loyaltyRepository.createEntry(
+      {
+        restaurantId: payment.restaurantId,
+        customerId: payment.customerId,
+        type: LoyaltyEntryType.REVERSAL,
+        points: -points,
+        paymentId: payment.id,
+        orderId: payment.orderId,
+        note: "Settlement reopened",
+      },
+      { tx }
+    );
+  }
+
   /**
    * Checks that a bill may pay `points` of this customer's points and returns the money they take off.
    * Locks the customer's ledger until the transaction ends, so two bills cannot spend the same points.

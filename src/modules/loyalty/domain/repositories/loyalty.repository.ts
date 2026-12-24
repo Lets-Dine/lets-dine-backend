@@ -47,6 +47,8 @@ export abstract class LoyaltyRepository {
   /** Whether this order already has a line of this type (used for the once-per-order review bonus). */
   abstract hasOrderEntry(orderId: string, type: LoyaltyEntryType, options?: ILoyaltyOptions): Promise<boolean>;
   /** Points earned on one order's own bill. */
+  /** Points one bill earned, so reversing it takes back exactly that. */
+  abstract sumEarnedForPayment(paymentId: string, options?: ILoyaltyOptions): Promise<number>;
   abstract sumEarnedForOrder(orderId: string, options?: ILoyaltyOptions): Promise<number>;
   /** Points a customer earned on the bills of one visit (a table's bill spans orders, so it is found by session). */
   abstract sumEarnedForSession(sessionId: string, customerId: string, options?: ILoyaltyOptions): Promise<number>;

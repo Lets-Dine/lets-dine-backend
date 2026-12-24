@@ -14,11 +14,13 @@ import { PaymentMethodResolver } from "../../../money-accounts/application/payme
 import { OrderRepository } from "../../../orders/domain/repositories/order.repository";
 import { IOrderWithItems } from "../../../orders/domain/interfaces/order.interface";
 import { PaymentRepository } from "../../../payments/domain/repositories/payment.repository";
+import { ITenderCreate } from "../../../payments/domain/repositories/payment.repository";
 import { IPaymentWithItems } from "../../../payments/domain/interfaces/payment.interface";
 import { DELIVERY_ERROR_MESSAGES } from "../../domain/constants";
 import { DeliveryRepository } from "../../domain/repositories/delivery.repository";
 import { ledgerPostingsFor } from "../../domain/utils/delivery-ledger.util";
 import { SettleDeliveryOrderInput } from "../../interfaces/http/validations/settle-delivery-order.validation";
+import { accountBalance } from "../../domain/utils/delivery-balance.util";
 import { billOf, dispatchKey } from "../delivery-payment.service";
 
 /**
@@ -61,6 +63,8 @@ export class SettleDeliveryOrderUsecase {
 
     const run = await this.deliveryRepository.findDeliveredAssignment(scope, orderId);
     const payFee = dto.payFee && run !== null && run.courierFee > 0;
+    if (run && dto.cashHandedOver !== undefined && dto.cashHandedOver > (run.cashCollected ?? 0)) throw new ConflictException(DELIVERY_ERROR_MESSAGES.SETTLE_TOO_MUCH_CASH);
+    if (dto.credit && run && (run.cashCollected ?? 0) > 0) throw new ConflictException(DELIVERY_ERROR_MESSAGES.CREDIT_AFTER_CASH);
     if (payFee && !can(authEntity, "ledger:manage")) throw new ForbiddenException(DELIVERY_ERROR_MESSAGES.FEE_NEEDS_MANAGER);
 
     const courier = run ? (run.riderName ?? run.partnerName ?? "the courier") : null;
@@ -72,6 +76,8 @@ export class SettleDeliveryOrderUsecase {
       // Locked and checked again: a step back (`StepBackDeliveryUsecase`) may have landed since the check above.
       const [locked] = await tx.$queryRaw<{ status: OrderStatus }[]>`SELECT status FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
       if (locked?.status !== OrderStatus.SETTLE) throw new ConflictException(DELIVERY_ERROR_MESSAGES.ORDER_NOT_TO_SETTLE);
+      // A reopened order's discount can change its total between the read above and this lock: refuse the stale bill rather than issue it.
+      if ((await this.orderRepository.findById(order.id, { tx }))?.total !== order.total) throw new ConflictException(DELIVERY_ERROR_MESSAGES.ORDER_NOT_TO_SETTLE);
       // The method the customer paid with at the door, when one was picked: it decides the method and the account the money lands in.
       const route = chosen
         ? await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: chosen, accountId: run?.paymentAccountId }, { tx })
@@ -82,10 +88,21 @@ export class SettleDeliveryOrderUsecase {
       // way a part-paid bill at the till does — never booked as fully collected. A non-cash method never passes through the
       // courier's hands, so it is the whole bill.
       const viaCourier = method === PaymentMethod.CASH && run !== null && !paidUpFront;
-      const collected = viaCourier ? Math.min(Math.max(run?.cashCollected ?? 0, 0), order.total) : order.total;
+      // With no courier, payments the cashier lists are the whole payment; without any, the bill was paid in full as before.
+      const listed = run === null && (dto.tenders?.length ?? 0) > 0;
+      const collected = dto.credit || listed ? 0 : viaCourier ? Math.min(Math.max(run?.cashCollected ?? 0, 0), order.total) : order.total;
       const tender = { method, amount: collected, paymentMethodConfigId: route?.paymentMethodConfigId, accountId: route?.accountId };
-      const tenders = collected === order.total ? (route ? [tender] : undefined) : collected > 0 ? [tender] : [];
-      if (collected < order.total && !order.customerId) throw new BadRequestException(PAYMENT_ERROR_MESSAGES.CREDIT_NEEDS_CUSTOMER);
+      // What the customer paid the restaurant directly, each through a method the branch has set up.
+      const direct: ITenderCreate[] = [];      for (const part of dto.tenders ?? []) {
+        const via = await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: part.paymentMethodConfigId, method: part.method ?? undefined }, { tx });
+        direct.push({ amount: part.amount, method: via.method, paymentMethodConfigId: via.paymentMethodConfigId, accountId: via.accountId, reference: part.reference });
+      }
+      const paid = collected + direct.reduce((sum, part) => sum + part.amount, 0);
+      if (paid > order.total) throw new ConflictException(PAYMENT_ERROR_MESSAGES.TENDERS_EXCEED_TOTAL);
+      const parts = [...(collected > 0 ? [tender] : []), ...direct];
+      const tenders = direct.length === 0 && collected === order.total ? (route ? [tender] : undefined) : parts;
+      // Whatever is not paid is left owed by the customer, the way a part-paid bill at the till is.
+      if (paid < order.total && !order.customerId) throw new BadRequestException(PAYMENT_ERROR_MESSAGES.CREDIT_NEEDS_CUSTOMER);
       // Where the courier's fee is paid from, checked against the kind of money it is.
       const feeRoute = payFee
         ? await this.paymentMethodResolver.resolve(
@@ -103,11 +120,11 @@ export class SettleDeliveryOrderUsecase {
       const opened = await this.paymentRepository.findByIdempotencyKey(scope.restaurantId, dispatchKey(order.id), { tx });
       let payment: IPaymentWithItems;
       if (opened) {
-        if (collected > 0) {
+        for (const part of parts) {
           const added = await this.paymentRepository.addTender(
             opened.id,
             { ...scope, createdBy: authEntity.sub, createdByName: authEntity.name },
-            tender,
+            part,
             { tx }
           );
           if (!added) throw new ConflictException(PAYMENT_ERROR_MESSAGES.OVER_OWED);
@@ -138,14 +155,25 @@ export class SettleDeliveryOrderUsecase {
         const by = { createdBy: authEntity.sub, createdByName: authEntity.name };
 
         // The courier's cash for this order comes in. The payment above already counts it as a sale.
-        if (run.cashCollected && run.cashCollected > 0) {
+        // After a reopen the courier's cash and fee may already be on their account: only what is not is posted.
+        const alreadyCollected = await this.deliveryRepository.sumOrderSettlements(order.id, DeliverySettlementDirection.COLLECT, { tx });
+        const alreadyPaid = await this.deliveryRepository.sumOrderSettlements(order.id, DeliverySettlementDirection.PAYOUT, { tx });
+        // Handing over less than was collected leaves the rest on the courier's account as cash held, to be received later.
+        // Never more than the courier still holds: a manager may already have received some of it on its own.
+        const totals = await this.deliveryRepository.sumAccount(scope, { kind: run.accountKind, id: run.accountId }, { tx });
+        const toCollect = Math.min(
+          (run.cashCollected ?? 0) - alreadyCollected,
+          dto.cashHandedOver ?? Number.MAX_SAFE_INTEGER,
+          Math.max(accountBalance(totals).cashHeld, 0)
+        );
+        if (toCollect > 0) {
           await this.deliveryRepository.createSettlement(
             {
               ...scope,
               ...account,
               ...by,
               direction: DeliverySettlementDirection.COLLECT,
-              amount: run.cashCollected,
+              amount: toCollect,
               offset: 0,
               method: DeliverySettlementMethod.CASH,
               note,
@@ -154,14 +182,15 @@ export class SettleDeliveryOrderUsecase {
           );
         }
 
-        if (payFee) {
+        const feeDue = run.courierFee - alreadyPaid;
+        if (payFee && feeDue > 0) {
           const fee = await this.deliveryRepository.createSettlement(
             {
               ...scope,
               ...account,
               ...by,
               direction: DeliverySettlementDirection.PAYOUT,
-              amount: run.courierFee,
+              amount: feeDue,
               offset: 0,
               method: dto.feeMethod,
               note,
@@ -186,7 +215,7 @@ export class SettleDeliveryOrderUsecase {
             {
               action: AuditAction.delivery_settled,
               subject: courier ?? "Courier",
-              detail: `Paid ${formatMinor(run.courierFee)} for ${note} (${dto.feeMethod.toLowerCase()})`,
+              detail: `Paid ${formatMinor(feeDue)} for ${note} (${dto.feeMethod.toLowerCase()})`,
             },
             authEntity,
             tx

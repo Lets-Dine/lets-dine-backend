@@ -96,12 +96,36 @@ describe("RecordSettlementUsecase", () => {
       expect(ledger.createExpense).not.toHaveBeenCalled();
     });
 
-    it("should refuse a collection: a courier's cash is received when each order is settled", async () => {
-      const { repo, usecase } = build();
+    // The courier returned 30,000 less than they collected: 30,000 of cash is still on their account.
+    const held = { ...totals, collected: 70000 };
 
-      await expect(usecase.execute({ ...dto, direction: "COLLECT" }, authUser)).rejects.toMatchObject({
-        message: DELIVERY_ERROR_MESSAGES.COLLECT_AT_ORDER.message,
-      });
+    it("should receive cash handed over later without posting income, since the sale already counted it", async () => {
+      const { repo, ledger, usecase } = build({ sumAccount: jest.fn().mockResolvedValue(held) });
+
+      await usecase.execute({ ...dto, direction: "COLLECT", amount: 30000 }, authUser);
+
+      expect(repo.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ direction: "COLLECT", amount: 30000 }), expect.anything());
+      expect(ledger.createExpense).not.toHaveBeenCalled();
+    });
+
+    it("should post only the fee as an expense when it is netted off the cash handed over", async () => {
+      const { ledger, usecase } = build({ sumAccount: jest.fn().mockResolvedValue(held) });
+
+      await usecase.execute({ ...dto, direction: "COLLECT", amount: 24000, offset: 6000 }, authUser);
+
+      expect(ledger.createExpense).toHaveBeenCalledTimes(1);
+      expect(ledger.createExpense).toHaveBeenCalledWith(expect.objectContaining({ kind: "EXPENSE", amount: 6000 }), expect.anything());
+    });
+
+    it("should refuse cash received by bank, since the sale already put it in the drawer", async () => {
+      const { usecase } = build({ sumAccount: jest.fn().mockResolvedValue(held) });
+      await expect(usecase.execute({ ...dto, direction: "COLLECT", amount: 1000, method: "BANK" }, authUser)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it("should refuse to receive more cash than the courier holds", async () => {
+      const { repo, usecase } = build({ sumAccount: jest.fn().mockResolvedValue(held) });
+
+      await expect(usecase.execute({ ...dto, direction: "COLLECT", amount: 30001 }, authUser)).rejects.toBeInstanceOf(ConflictException);
       expect(repo.createSettlement).not.toHaveBeenCalled();
     });
 

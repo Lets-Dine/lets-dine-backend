@@ -50,6 +50,8 @@ function build(over: { order?: unknown; run?: unknown } = {}) {
     // The row lock re-reads the order's status.
     $transaction: jest.fn(fn => fn({ $queryRaw: jest.fn().mockResolvedValue([{ status: "SETTLE" }]) })),
     findDeliveredAssignment: jest.fn().mockResolvedValue("run" in over ? over.run : run),
+    sumOrderSettlements: jest.fn().mockResolvedValue(0),
+    sumAccount: jest.fn().mockResolvedValue({ cashCollected: 1_000_000_000, feesEarned: 0, collected: 0, paidOut: 0, offsets: 0 }),
     createSettlement: jest.fn().mockImplementation(async data => ({ id: `st-${data.direction}`, ...data })),
   };
   const orderRepo = {
@@ -82,6 +84,59 @@ function build(over: { order?: unknown; run?: unknown } = {}) {
 
 describe("SettleDeliveryOrderUsecase", () => {
   describe("execute", () => {
+    it("should leave the bill on credit when asked, with a customer, and no courier cash to contradict it", async () => {
+      const { orderRepo, paymentRepo, usecase } = build({ run: null });
+      await usecase.execute(ORDER_ID, { ...dto, credit: true }, authUser);
+      expect(paymentRepo.create).toHaveBeenCalledWith(expect.objectContaining({ tenders: [] }), expect.anything());
+      expect(orderRepo.update).toHaveBeenCalledWith(ORDER_ID, expect.objectContaining({ status: "COMPLETED" }), expect.anything());
+    });
+
+    it("should book a customer's QR payment next to the courier's cash, leaving no balance when they cover the bill", async () => {
+      const { paymentRepo, resolver, usecase } = build({ run: { ...run, cashToCollect: 105000, cashCollected: 60000 } });
+      resolver.resolve.mockResolvedValue({ method: "CARD", paymentMethodConfigId: "cfg-qr", accountId: "acc-qr" });
+      await usecase.execute(ORDER_ID, { ...dto, payFee: false, tenders: [{ paymentMethodConfigId: "cfg-qr", amount: 45000 }] }, authUser);
+      const bill = paymentRepo.create.mock.calls[0][0];
+      expect(bill.tenders.map((t: { amount: number }) => t.amount)).toEqual([60000, 45000]);
+      expect(bill.paymentStatus).toBe("PAID");
+    });
+
+    it("should refuse payments that add up to more than the bill", async () => {
+      const { usecase } = build({ run: { ...run, cashCollected: 100000 } });
+      await expect(
+        usecase.execute(ORDER_ID, { ...dto, payFee: false, tenders: [{ method: "CARD", amount: 10000 }] }, authUser)
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it("should receive only the cash handed over now, leaving the rest on the courier's account", async () => {
+      const { deliveryRepo, usecase } = build();
+      await usecase.execute(ORDER_ID, { ...dto, payFee: false, cashHandedOver: 70000 }, authUser);
+      expect(deliveryRepo.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ direction: "COLLECT", amount: 70000 }), expect.anything());
+    });
+
+    it("should never receive more cash than the courier still holds", async () => {
+      const { deliveryRepo, usecase } = build();
+      deliveryRepo.sumAccount.mockResolvedValue({ cashCollected: 100000, feesEarned: 0, collected: 90000, paidOut: 0, offsets: 0 });
+      await usecase.execute(ORDER_ID, { ...dto, payFee: false }, authUser);
+      expect(deliveryRepo.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ direction: "COLLECT", amount: 10000 }), expect.anything());
+    });
+
+    it("should refuse a hand-over larger than what was collected", async () => {
+      const { usecase } = build();
+      await expect(usecase.execute(ORDER_ID, { ...dto, payFee: false, cashHandedOver: 100001 }, authUser)).rejects.toThrow(ConflictException);
+    });
+
+    it("should refuse credit when the courier already handed over cash", async () => {
+      const { usecase } = build();
+      await expect(usecase.execute(ORDER_ID, { ...dto, credit: true }, authUser)).rejects.toThrow(ConflictException);
+    });
+
+    it("should not post the courier's cash twice when a reopened order is settled again", async () => {
+      const { deliveryRepo, usecase } = build();
+      deliveryRepo.sumOrderSettlements.mockResolvedValue(10_000_000);
+      await usecase.execute(ORDER_ID, { ...dto, payFee: false }, authUser);
+      expect(deliveryRepo.createSettlement).not.toHaveBeenCalled();
+    });
+
     it("should book the sale as a cash payment, complete the order, take the courier's cash and pay the fee", async () => {
       // Arrange
       const { deliveryRepo, orderRepo, paymentRepo, ledger, events, usecase } = build();

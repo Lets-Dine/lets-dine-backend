@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { AuditAction, DishKind, OrderItemStatus, OrderStatus } from "@prisma/client";
+import { AuditAction, DishKind, OrderItemStatus, OrderStatus, OrderType } from "@prisma/client";
 import { BadRequestException, NotFoundException } from "../../../../common/exceptions";
 import { AuthEntity, isInActiveBranch } from "../../../../common/interfaces";
+import { PrismaTransaction } from "../../../../common/prisma";
 import { AddOnRepository } from "../../../add-ons/domain/repositories/add-on.repository";
 import { CUSTOMER_ERROR_MESSAGES } from "../../../customers/domain/constants";
 import { CustomerRepository } from "../../../customers/domain/repositories/customer.repository";
@@ -21,9 +22,9 @@ import { OrderRepository } from "../../domain/repositories/order.repository";
 import { IKitchenTicket } from "../../domain/interfaces/kitchen-ticket.interface";
 import { KitchenTicketService } from "../kitchen-ticket.service";
 import { UpdateOrderStatusUsecase } from "./update-order-status.usecase";
-import { calculateOrderTotals } from "../../domain/utils/money.util";
-import { isOrderOpen } from "../../domain/utils/order-status.util";
-import { AddOrderItemInput } from "../../interfaces/http/validations/add-order-item.validation";
+import { calculateOrderTotals, recalculateOrderTotals } from "../../domain/utils/money.util";
+import { deriveOrderStatus, isOrderOpen } from "../../domain/utils/order-status.util";
+import { AddOrderItemInput, AddOrderItemsInput } from "../../interfaces/http/validations/add-order-item.validation";
 
 /** Two lines of the same dish are only the same line while their add-on selections match too. */
 function sameAddOnSet(existing: IOrderItemAddOn[], requestedIds: string[]): boolean {
@@ -77,6 +78,11 @@ export class AddOrderItemUsecase {
   ) {}
 
   async execute(tableId: string, dto: AddOrderItemInput, authEntity: AuthEntity): Promise<IOrderWithItems> {
+    return this.executeMany(tableId, [{ ...dto, quantity: 1 }], authEntity);
+  }
+
+  /** Several dishes in one send: they share one transaction and one kitchen ticket, not one per unit. */
+  async executeMany(tableId: string, lines: AddOrderItemsInput["lines"], authEntity: AuthEntity): Promise<IOrderWithItems> {
     let tickets: IKitchenTicket[] = [];
     let opened = false;
     const result = await this.orderRepository.$transaction(async tx => {
@@ -87,9 +93,114 @@ export class AddOrderItemUsecase {
       // Same lock a payment takes, so a dish added while the last share is paid is either on that bill or after it.
       await this.diningTableRepository.lockById(table.id, { tx });
 
+      let final!: IOrderWithItems;
+      for (const { quantity, ...dto } of lines) {
+        const { dish, line, unitPrice, restaurant, variantId, comboSnapshot } = await this.buildLine(dto, table.branchId, authEntity, tx);
+
+        const session = await this.diningSessionRepository.findOpenByTableId(tableId, { tx });
+        const latest = await this.orderRepository.findLatestByTableId(tableId, authEntity.restaurantId, { tx });
+        const order = latest && session && latest.sessionId === session.id && isOrderOpen(latest.status) ? latest : null;
+
+        if (!order) {
+          if (!session) throw new NotFoundException(ORDER_ERROR_MESSAGES.NO_OPEN_VISIT_FOR_TABLE);
+
+          // Staff adding to a table inherits whoever the visit is already for; failing that, the regular it was seated for.
+          const inherited = latest?.sessionId === session.id ? latest.customerId : null;
+          const seatedFor =
+            !inherited && dto.customerId ? await this.customerRepository.findById(dto.customerId, authEntity.restaurantId, { tx }) : null;
+          if (!inherited && dto.customerId && !seatedFor) throw new NotFoundException(CUSTOMER_ERROR_MESSAGES.CUSTOMER_NOT_FOUND);
+
+          const totals = calculateOrderTotals([{ unitPrice, quantity }], restaurant);
+          const created = await this.orderRepository.create(
+            {
+              restaurantId: authEntity.restaurantId,
+              branchId: table.branchId,
+              tableId,
+              sessionId: session.id,
+              customerId: inherited ?? seatedFor?.id ?? null,
+              currency: restaurant.currency,
+              items: [{ ...line, quantity }],
+              ...totals,
+            },
+            { tx }
+          );
+
+          await this.auditLogService.record(
+            { action: AuditAction.order_item_added, subject: `Order ${created.reference}`, detail: `+${quantity} ${dish.name}` },
+            authEntity,
+            tx
+          );
+
+          opened = true;
+          final = created;
+          continue;
+        }
+
+        // A repeat order only merges into an existing PENDING line for the *same* dish+variant
+        // combination — otherwise a repeat order of "Small" could silently merge quantity into
+        // an existing "Large" line.
+        const mergeable = order.items.find(
+          item =>
+            item.dishId === dish.id &&
+            item.variantId === variantId &&
+            // A unit added under a different price (an offer started or ended) is its own line, never averaged into the old one.
+            item.unitPrice === unitPrice &&
+            item.status === OrderItemStatus.PENDING &&
+            // Same dish, different instruction ("no onion") is a different line.
+            item.notes === (dto.note ?? "") &&
+            // A combo whose parts changed since the line was added is a different line.
+            JSON.stringify(item.comboSnapshot ?? null) === JSON.stringify(comboSnapshot ?? null) &&
+            sameAddOnSet(item.addOns, dto.addOnIds)
+        );
+
+        const resultingLines = mergeable
+          ? order.items.map(item => (item.id === mergeable.id ? { ...item, quantity: item.quantity + quantity } : item))
+          : [...order.items, { dishId: dish.id, unitPrice, quantity }];
+
+        const totals = calculateOrderTotals(resultingLines, restaurant);
+        const updated = await this.orderRepository.syncItems(
+          order.id,
+          {
+            create: mergeable
+              ? []
+              : [{ ...line, quantity }],
+            updateQuantity: mergeable ? [{ id: mergeable.id, quantity: mergeable.quantity + quantity }] : [],
+            deleteIds: [],
+          },
+          totals,
+          { tx }
+        );
+
+        await this.auditLogService.record(
+          { action: AuditAction.order_item_added, subject: `Order ${order.reference}`, detail: `+${quantity} ${dish.name}` },
+          authEntity,
+          tx
+        );
+
+        final = updated;
+      }
+      // A PENDING order sends nothing yet (accepting it will) — only an accepted tab gets a ticket for the new plates.
+      tickets = await this.kitchenTicketService.reconcile(final.id, tx);
+      return final;
+    });
+    this.kitchenTicketService.announce(tickets);
+    // Staff placed it, so it goes straight to the kitchen. The order is already committed: if accepting fails
+    // (someone accepted it on the pass first), it still exists — hand back its current state.
+    if (opened && result.status === OrderStatus.PENDING) {
+      try {
+        return await this.updateOrderStatusUsecase.execute(result.id, { status: OrderStatus.ACCEPTED }, authEntity);
+      } catch {
+        return (await this.orderRepository.findById(result.id)) ?? result;
+      }
+    }
+    return result;
+  }
+
+  /** Re-resolves dish, variant, add-ons and price server-side — shared by the table path and the pickup/delivery path. */
+  private async buildLine(dto: AddOrderItemInput, branchId: string, authEntity: AuthEntity, tx: PrismaTransaction) {
       const dish = await this.dishRepository.findById(dto.dishId, { tx });
       // A dish belongs to one branch's menu; the table's branch decides which menu it must come from.
-      if (!dish || dish.branchId !== table.branchId) {
+      if (!dish || dish.branchId !== branchId) {
         throw new NotFoundException({ ...ORDER_ERROR_MESSAGES.DISH_NOT_FOUND, detail: { dishId: dto.dishId } });
       }
 
@@ -133,134 +244,95 @@ export class AddOrderItemUsecase {
       const parts = dish.kind === DishKind.COMBO ? (await this.dishRepository.findComponents([dish.id], { tx })).get(dish.id) : undefined;
       const comboSnapshot = comboLineSnapshot(dish, parts, dto.comboChoices);
 
-      const restaurant = await this.restaurantRepository.findByIdForBranch(authEntity.restaurantId, table.branchId, { tx });
+      const restaurant = await this.restaurantRepository.findByIdForBranch(authEntity.restaurantId, branchId, { tx });
       if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
       // A scheduled offer discounts the base (dish or variant) price; add-ons stack on top, undiscounted.
-      const priceOf = await this.dishOffers.pricer(table.branchId, { tx });
+      const priceOf = await this.dishOffers.pricer(branchId, { tx });
       const unitPrice = priceOf(variant ? variant.price : dish.price, dish).price + addOnsPrice;
 
-      const session = await this.diningSessionRepository.findOpenByTableId(tableId, { tx });
-      const latest = await this.orderRepository.findLatestByTableId(tableId, authEntity.restaurantId, { tx });
-      const order = latest && session && latest.sessionId === session.id && isOrderOpen(latest.status) ? latest : null;
+      const line = {
+        dishId: dish.id,
+        dishNameSnapshot: dish.name,
+        imageUrlSnapshot: dish.imageUrl,
+        unitPrice,
+        quantity: 1,
+        notes: dto.note ?? "",
+        variantId,
+        variantNameSnapshot,
+        variantPriceSnapshot,
+        addOns: addOnSnapshots,
+        comboSnapshot,
+      };
+      return { dish, line, unitPrice, restaurant, variantId, comboSnapshot };
+  }
 
-      if (!order) {
-        if (!session) throw new NotFoundException(ORDER_ERROR_MESSAGES.NO_OPEN_VISIT_FOR_TABLE);
+  /**
+   * Pickup and delivery orders have no table, so a dish is added to the order itself. Only while the kitchen
+   * can still take it: not once a delivery is out, and never after it is paid, billed or closed.
+   */
+  async executeForOrder(orderId: string, lines: AddOrderItemsInput["lines"], authEntity: AuthEntity): Promise<IOrderWithItems> {
+    let tickets: IKitchenTicket[] = [];
+    const result = await this.orderRepository.$transaction(async tx => {
+      let final!: IOrderWithItems;
+      const added: string[] = [];
+      for (const { quantity, ...dto } of lines) {
+        // Re-read per line so a repeat of the same dish in one send merges into the line just made.
+        const order = await this.orderRepository.findById(orderId, { tx });
+        if (!order || !isInActiveBranch(authEntity, order)) throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
+        const editable: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY];
+        if (
+          (order.orderType !== OrderType.PICKUP && order.orderType !== OrderType.DELIVERY) ||
+          !editable.includes(order.status) ||
+          order.paidAt ||
+          (await this.orderRepository.hasDispatchBill(order.id, { tx }))
+        ) {
+          throw new BadRequestException(ORDER_ERROR_MESSAGES.ITEM_NOT_ADDABLE);
+        }
 
-        // Staff adding to a table inherits whoever the visit is already for; failing that, the regular it was seated for.
-        const inherited = latest?.sessionId === session.id ? latest.customerId : null;
-        const seatedFor =
-          !inherited && dto.customerId ? await this.customerRepository.findById(dto.customerId, authEntity.restaurantId, { tx }) : null;
-        if (!inherited && dto.customerId && !seatedFor) throw new NotFoundException(CUSTOMER_ERROR_MESSAGES.CUSTOMER_NOT_FOUND);
-
-        const totals = calculateOrderTotals([{ unitPrice, quantity: 1 }], restaurant);
-        const created = await this.orderRepository.create(
+        const { line, unitPrice, restaurant, variantId, comboSnapshot } = await this.buildLine(dto, order.branchId, authEntity, tx);
+        const mergeable = order.items.find(
+          item =>
+            item.dishId === line.dishId &&
+            item.variantId === variantId &&
+            item.unitPrice === unitPrice &&
+            item.status === OrderItemStatus.PENDING &&
+            item.notes === line.notes &&
+            JSON.stringify(item.comboSnapshot ?? null) === JSON.stringify(comboSnapshot ?? null) &&
+            sameAddOnSet(item.addOns, dto.addOnIds)
+        );
+        const priced = [
+          ...order.items
+            .filter(i => i.status !== OrderItemStatus.CANCELLED)
+            .map(i => ({ unitPrice: i.unitPrice, quantity: i.quantity + (i.id === mergeable?.id ? quantity : 0) })),
+          ...(mergeable ? [] : [{ unitPrice, quantity }]),
+        ];
+        const totals = recalculateOrderTotals(priced, restaurant, order.discount, order.deliveryFee ?? 0);
+        const updated = await this.orderRepository.syncItems(
+          order.id,
           {
-            restaurantId: authEntity.restaurantId,
-            branchId: table.branchId,
-            tableId,
-            sessionId: session.id,
-            customerId: inherited ?? seatedFor?.id ?? null,
-            currency: restaurant.currency,
-            items: [
-              {
-                dishId: dish.id,
-                dishNameSnapshot: dish.name,
-                imageUrlSnapshot: dish.imageUrl,
-                unitPrice,
-                quantity: 1,
-                notes: dto.note ?? "",
-                variantId,
-                variantNameSnapshot,
-                variantPriceSnapshot,
-                addOns: addOnSnapshots,
-                comboSnapshot,
-              },
-            ],
-            ...totals,
+            create: mergeable ? [] : [{ ...line, quantity }],
+            updateQuantity: mergeable ? [{ id: mergeable.id, quantity: mergeable.quantity + quantity }] : [],
+            deleteIds: [],
           },
+          totals,
           { tx }
         );
-
-        await this.auditLogService.record(
-          { action: AuditAction.order_item_added, subject: `Order ${created.reference}`, detail: `+1 ${dish.name}` },
-          authEntity,
-          tx
-        );
-
-        opened = true;
-        return created;
+        // A READY order with a new unmade plate is back in the kitchen.
+        const status = deriveOrderStatus(updated.items, order.cancelledAt, order.orderType, { paidAt: order.paidAt });
+        final = status && status !== order.status ? await this.orderRepository.update(order.id, { status }, { tx }) : updated;
+        added.push(`+${quantity} ${line.dishNameSnapshot}`);
       }
 
-      // A repeat order only merges into an existing PENDING line for the *same* dish+variant
-      // combination — otherwise a repeat order of "Small" could silently merge quantity into
-      // an existing "Large" line.
-      const mergeable = order.items.find(
-        item =>
-          item.dishId === dish.id &&
-          item.variantId === variantId &&
-          // A unit added under a different price (an offer started or ended) is its own line, never averaged into the old one.
-          item.unitPrice === unitPrice &&
-          item.status === OrderItemStatus.PENDING &&
-          // Same dish, different instruction ("no onion") is a different line.
-          item.notes === (dto.note ?? "") &&
-          // A combo whose parts changed since the line was added is a different line.
-          JSON.stringify(item.comboSnapshot ?? null) === JSON.stringify(comboSnapshot ?? null) &&
-          sameAddOnSet(item.addOns, dto.addOnIds)
-      );
-
-      const resultingLines = mergeable
-        ? order.items.map(item => (item.id === mergeable.id ? { ...item, quantity: item.quantity + 1 } : item))
-        : [...order.items, { dishId: dish.id, unitPrice, quantity: 1 }];
-
-      const totals = calculateOrderTotals(resultingLines, restaurant);
-      const updated = await this.orderRepository.syncItems(
-        order.id,
-        {
-          create: mergeable
-            ? []
-            : [
-                {
-                  dishId: dish.id,
-                  dishNameSnapshot: dish.name,
-                  imageUrlSnapshot: dish.imageUrl,
-                  unitPrice,
-                  quantity: 1,
-                  notes: dto.note ?? "",
-                  variantId,
-                  variantNameSnapshot,
-                  variantPriceSnapshot,
-                  addOns: addOnSnapshots,
-                  comboSnapshot,
-                },
-              ],
-          updateQuantity: mergeable ? [{ id: mergeable.id, quantity: mergeable.quantity + 1 }] : [],
-          deleteIds: [],
-        },
-        totals,
-        { tx }
-      );
-
       await this.auditLogService.record(
-        { action: AuditAction.order_item_added, subject: `Order ${order.reference}`, detail: `+1 ${dish.name}` },
+        { action: AuditAction.order_item_added, subject: `Order ${final.reference}`, detail: added.join(", ") },
         authEntity,
         tx
       );
-
-      // A PENDING order sends nothing yet (accepting it will) — only an accepted tab gets a ticket for the new plate.
-      tickets = await this.kitchenTicketService.reconcile(order.id, tx);
-
-      return updated;
+      // One reconcile for the whole send: every new plate lands on a single KOT.
+      tickets = await this.kitchenTicketService.reconcile(orderId, tx);
+      return final;
     });
     this.kitchenTicketService.announce(tickets);
-    // Staff placed it, so it goes straight to the kitchen. The order is already committed: if accepting fails
-    // (someone accepted it on the pass first), it still exists — hand back its current state.
-    if (opened && result.status === OrderStatus.PENDING) {
-      try {
-        return await this.updateOrderStatusUsecase.execute(result.id, { status: OrderStatus.ACCEPTED }, authEntity);
-      } catch {
-        return (await this.orderRepository.findById(result.id)) ?? result;
-      }
-    }
     return result;
   }
 }

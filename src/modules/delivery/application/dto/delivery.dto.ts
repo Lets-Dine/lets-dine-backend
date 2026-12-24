@@ -3,6 +3,7 @@ import { assignDeliverySchema } from "../../interfaces/http/validations/assign-d
 import { completeDeliverySchema } from "../../interfaces/http/validations/complete-delivery.validation";
 import { createPartnerSchema } from "../../interfaces/http/validations/create-partner.validation";
 import { createRiderSchema } from "../../interfaces/http/validations/create-rider.validation";
+import { reopenDeliveryOrderSchema } from "../../interfaces/http/validations/reopen-delivery-order.validation";
 import { recordSettlementSchema } from "../../interfaces/http/validations/record-settlement.validation";
 import { statementQuerySchema } from "../../interfaces/http/validations/statement-query.validation";
 import { setDeliveryDiscountSchema } from "../../interfaces/http/validations/set-delivery-discount.validation";
@@ -17,6 +18,7 @@ export class UpdateRiderDto extends createZodDto(updateRiderSchema) {}
 export class AssignDeliveryDto extends createZodDto(assignDeliverySchema) {}
 export class CompleteDeliveryDto extends createZodDto(completeDeliverySchema) {}
 export class RecordSettlementDto extends createZodDto(recordSettlementSchema) {}
+export class ReopenDeliveryOrderDto extends createZodDto(reopenDeliveryOrderSchema) {}
 export class SettleDeliveryOrderDto extends createZodDto(settleDeliveryOrderSchema) {}
 export class SetDeliveryDiscountDto extends createZodDto(setDeliveryDiscountSchema) {}
 export class StatementQueryDto extends createZodDto(statementQuerySchema) {}
