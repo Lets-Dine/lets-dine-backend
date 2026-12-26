@@ -7,6 +7,8 @@ import {
   IPrepTime,
   ITableTurnover,
   IWeekdayHourCell,
+  IUpsellBreakdown,
+  IWaiterPerformance,
 } from "../interfaces/analytics-report.interface";
 import {
   IAnalyticsRange,
@@ -103,6 +105,20 @@ export abstract class AnalyticsRepository {
     range: IAnalyticsRange,
     options?: AnalyticsFetchOptions
   ): Promise<IOrderTypeTotals[]>;
+  /** Items (and their value) diners added from a suggestion on non-cancelled orders; zero when none. */
+  abstract fetchUpsellTotals(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<{ items: number; revenue: number }>;
+  /** Orders, and what suggestions added to them, split by where the suggestion was made. */
+  abstract fetchUpsellBreakdown(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IUpsellBreakdown>;
+  /** Staff who added lines to non-cancelled orders in the window, highest revenue first. Diner-placed lines have no staff member and are not counted. */
+  abstract fetchWaiterPerformance(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<IWaiterPerformance[]>;
   /** Item revenue by menu category, largest first. */
   abstract fetchCategoryRevenue(
     scope: IAnalyticsScope,

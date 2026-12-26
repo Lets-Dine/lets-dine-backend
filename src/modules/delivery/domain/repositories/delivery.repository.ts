@@ -130,7 +130,14 @@ export abstract class DeliveryRepository {
   ): Promise<IDeliveryAssignment | null>;
   abstract deleteOpenAssignments(scope: IDeliveryScope, orderId: string, options?: { tx?: PrismaTransaction }): Promise<void>;
   abstract createAssignment(data: IAssignmentCreate, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment>;
-  abstract completeAssignment(id: string, cashCollected: number, actorId: string, paymentMethodConfigId?: string | null, paymentAccountId?: string | null, splitTenders?: unknown[] | null): Promise<IDeliveryAssignment>;
+  abstract completeAssignment(
+    id: string,
+    cashCollected: number,
+    actorId: string,
+    paymentMethodConfigId?: string | null,
+    paymentAccountId?: string | null,
+    splitTenders?: unknown[] | null
+  ): Promise<IDeliveryAssignment>;
   /** Undoes `completeAssignment`: the run is out again, holding no cash and with no method recorded. */
   abstract reopenAssignment(id: string, actorId: string, options?: { tx?: PrismaTransaction }): Promise<IDeliveryAssignment>;
 
@@ -140,6 +147,10 @@ export abstract class DeliveryRepository {
     options?: { tx?: PrismaTransaction }
   ): Promise<IAccountTotals>;
   /** What has already been settled against one order in one direction, so a reopened order's re-settlement doesn't post it twice. */
-  abstract sumOrderSettlements(orderId: string, direction: DeliverySettlementDirection, options?: { tx?: PrismaTransaction }): Promise<number>;
+  abstract sumOrderSettlements(
+    orderId: string,
+    direction: DeliverySettlementDirection,
+    options?: { tx?: PrismaTransaction }
+  ): Promise<number>;
   abstract createSettlement(data: ISettlementCreate, options?: { tx?: PrismaTransaction }): Promise<IDeliverySettlement>;
 }

@@ -95,7 +95,8 @@ export class CloseLedgerUsecase {
       const row = await this.ledgerRepository.findAccountBaseline(scope, accountId, closedAt, { tx });
       const baseline = resolveBaseline(account, row, last, legacyCountCovers(account, accounts));
       const expected = baseline
-        ? baseline.counted + netOf((await this.ledgerRepository.periodActivity(scope, baseline.closedAt, closedAt, { tx })).byAccount.get(accountId))
+        ? baseline.counted +
+          netOf((await this.ledgerRepository.periodActivity(scope, baseline.closedAt, closedAt, { tx })).byAccount.get(accountId))
         : counted;
       rows.push({ accountId, expected, counted, variance: counted - expected });
     }

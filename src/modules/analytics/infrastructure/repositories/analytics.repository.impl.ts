@@ -20,6 +20,8 @@ import {
   ICategoryRevenue,
   IDishSales,
   IOrderTypeTotals,
+  IUpsellBreakdown,
+  IWaiterPerformance,
   IOrderWindowTotals,
   IPrepTime,
   ITableTurnover,
@@ -418,6 +420,105 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
     `;
 
     return rows.map(row => ({ orderType: row.order_type, orders: row.orders, total: Number(row.total) }));
+  }
+
+  async fetchUpsellTotals(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<{ items: number; revenue: number }> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const [row] = await prisma.$queryRaw<{ items: bigint; revenue: bigint }[]>`
+      SELECT COALESCE(SUM(oi.quantity), 0)::bigint AS items, COALESCE(SUM(oi.unit_price * oi.quantity), 0)::bigint AS revenue
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND oi.status <> 'CANCELLED'
+        AND oi.upsell_source IS NOT NULL
+        AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+    `;
+
+    return { items: Number(row.items), revenue: Number(row.revenue) };
+  }
+
+  async fetchUpsellBreakdown(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IUpsellBreakdown> {
+    const prisma = options?.tx ?? this.prisma;
+    const live = Prisma.sql`${this.scopeSql("o", scope)}
+      AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+      AND o.created_at >= ${range.from} AND o.created_at < ${range.to}`;
+
+    const [[total], [all], rows] = await Promise.all([
+      prisma.$queryRaw<{ orders: number }[]>`SELECT COUNT(*)::int AS orders FROM orders o WHERE ${live}`,
+      prisma.$queryRaw<{ orders: number; items: bigint; revenue: bigint }[]>`
+        SELECT COUNT(DISTINCT o.id)::int AS orders, COALESCE(SUM(oi.quantity), 0)::bigint AS items, COALESCE(SUM(oi.unit_price * oi.quantity), 0)::bigint AS revenue
+        FROM orders o JOIN order_items oi ON oi.order_id = o.id
+        WHERE ${live} AND oi.status <> 'CANCELLED' AND oi.upsell_source IS NOT NULL`,
+      prisma.$queryRaw<{ source: string; orders: number; items: bigint; revenue: bigint }[]>`
+        SELECT oi.upsell_source AS source, COUNT(DISTINCT o.id)::int AS orders, SUM(oi.quantity)::bigint AS items, SUM(oi.unit_price * oi.quantity)::bigint AS revenue
+        FROM orders o JOIN order_items oi ON oi.order_id = o.id
+        WHERE ${live} AND oi.status <> 'CANCELLED' AND oi.upsell_source IS NOT NULL
+        GROUP BY 1 ORDER BY revenue DESC`,
+    ]);
+
+    return {
+      totalOrders: total.orders,
+      orders: all.orders,
+      items: Number(all.items),
+      revenue: Number(all.revenue),
+      bySource: rows.map(r => ({ source: r.source, orders: r.orders, items: Number(r.items), revenue: Number(r.revenue) })),
+    };
+  }
+
+  async fetchWaiterPerformance(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<IWaiterPerformance[]> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const rows = await prisma.$queryRaw<
+      {
+        member_id: string;
+        name: string;
+        orders: number;
+        items: bigint;
+        revenue: bigint;
+        upsell_orders: number;
+        upsell_items: bigint;
+        upsell_revenue: bigint;
+      }[]
+    >`
+      SELECT m.id::text AS member_id, u.name,
+        COUNT(DISTINCT o.id)::int AS orders,
+        SUM(oi.quantity)::bigint AS items,
+        SUM(oi.unit_price * oi.quantity)::bigint AS revenue,
+        (COUNT(DISTINCT o.id) FILTER (WHERE oi.upsell_source IS NOT NULL))::int AS upsell_orders,
+        COALESCE(SUM(oi.quantity) FILTER (WHERE oi.upsell_source IS NOT NULL), 0)::bigint AS upsell_items,
+        COALESCE(SUM(oi.unit_price * oi.quantity) FILTER (WHERE oi.upsell_source IS NOT NULL), 0)::bigint AS upsell_revenue
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      JOIN restaurant_members m ON m.id = oi.added_by_member_id
+      JOIN users u ON u.id = m.user_id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND oi.status <> 'CANCELLED'
+        AND oi.created_at >= ${range.from} AND oi.created_at < ${range.to}
+      GROUP BY m.id, u.name
+      ORDER BY revenue DESC
+    `;
+
+    return rows.map(r => ({
+      memberId: r.member_id,
+      name: r.name,
+      orders: r.orders,
+      items: Number(r.items),
+      revenue: Number(r.revenue),
+      upsellOrders: r.upsell_orders,
+      upsellItems: Number(r.upsell_items),
+      upsellRevenue: Number(r.upsell_revenue),
+    }));
   }
 
   async fetchCategoryRevenue(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<ICategoryRevenue[]> {

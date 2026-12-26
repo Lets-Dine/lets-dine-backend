@@ -7,7 +7,14 @@ import { StepBackDeliveryUsecase } from "../step-back-delivery.usecase";
 
 const owner = buildAuthEntity();
 const ORDER_ID = "55555555-5555-4555-8555-555555555555";
-const base = { id: ORDER_ID, reference: "#1042", restaurantId: owner.restaurantId, branchId: owner.branchId, orderType: "DELIVERY", paidAt: null };
+const base = {
+  id: ORDER_ID,
+  reference: "#1042",
+  restaurantId: owner.restaurantId,
+  branchId: owner.branchId,
+  orderType: "DELIVERY",
+  paidAt: null,
+};
 
 function build(order: Record<string, unknown>) {
   const orderRepo = {

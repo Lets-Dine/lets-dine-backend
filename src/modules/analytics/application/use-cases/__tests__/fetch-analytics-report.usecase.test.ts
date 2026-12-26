@@ -35,6 +35,16 @@ describe("FetchAnalyticsReportUsecase", () => {
             fetchTableTurnover: jest.fn().mockResolvedValue([]),
             fetchPrepTimes: jest.fn().mockResolvedValue({ averageMinutes: 11, p90Minutes: 18, samples: 7, slowest: [] }),
             fetchDishSales: jest.fn().mockResolvedValue([]),
+            fetchUpsellBreakdown: jest
+              .fn()
+              .mockResolvedValueOnce({
+                totalOrders: 40,
+                orders: 10,
+                items: 14,
+                revenue: 168000,
+                bySource: [{ source: "cart_strip", orders: 10, items: 14, revenue: 168000 }],
+              })
+              .mockResolvedValueOnce({ totalOrders: 0, orders: 0, items: 0, revenue: 0, bySource: [] }),
           },
         },
       ],
@@ -60,6 +70,13 @@ describe("FetchAnalyticsReportUsecase", () => {
       expect(report.summary.averageOrder).toEqual({ current: 500, previous: 400, differencePercentage: 25 });
       expect(report.summary.cancelled).toEqual({ current: 3, previous: 0, tickets: 15 });
       expect(report.summary.dishesServed).toBe(31);
+    });
+
+    it("reports how many orders carried a suggested item, with nothing to compare against when the last period had no orders", async () => {
+      const report = await usecase.execute({ period: "week" }, authUser);
+
+      expect(report.upsell).toMatchObject({ orders: 10, items: 14, revenue: 168000, attachRate: 0.25, previousAttachRate: null });
+      expect(report.upsell.bySource).toHaveLength(1);
     });
 
     it("reads a custom window of whole local days, compared with the same length before it", async () => {

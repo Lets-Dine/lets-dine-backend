@@ -158,7 +158,10 @@ describe("GetCashBookUsecase", () => {
     });
 
     it("with the bank the only off-cash account, the old bank count stands for it", async () => {
-      const book = await buildPerAccount(null, accounts.filter(a => a.id !== "wallet")).execute(authUser, { from, to });
+      const book = await buildPerAccount(
+        null,
+        accounts.filter(a => a.id !== "wallet")
+      ).execute(authUser, { from, to });
       const bank = book.accounts.find(a => a.accountId === "bank");
       // Counted 50,000 at the last close; closes at 52,000.
       expect(bank).toMatchObject({ opening: 50000, closing: 52000, receipts: 2000, adjustment: 0 });

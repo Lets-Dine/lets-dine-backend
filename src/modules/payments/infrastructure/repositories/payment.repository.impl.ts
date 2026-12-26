@@ -349,7 +349,8 @@ class PaymentRepositoryImpl implements PaymentRepository {
   }
 
   async retireKey(paymentId: string, options: { tx: PrismaTransaction }): Promise<void> {
-    await options.tx.$executeRaw`UPDATE "public"."payments" SET "idempotency_key" = "idempotency_key" || ':reversed' WHERE "id" = ${paymentId}::uuid AND "idempotency_key" IS NOT NULL`;
+    await options.tx
+      .$executeRaw`UPDATE "public"."payments" SET "idempotency_key" = "idempotency_key" || ':reversed' WHERE "id" = ${paymentId}::uuid AND "idempotency_key" IS NOT NULL`;
   }
 
   async findBySessionId(sessionId: string): Promise<IPaymentWithItems | null> {

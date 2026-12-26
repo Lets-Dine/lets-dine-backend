@@ -120,6 +120,36 @@ export interface IOrderWindowTotals {
   completedTotal: number;
 }
 
+/** What suggestions (cart strip, waiter chips, order nudge) added over a window, against all non-cancelled orders. */
+export interface IUpsellBreakdown {
+  totalOrders: number;
+  /** Orders with at least one suggested item. */
+  orders: number;
+  items: number;
+  revenue: number;
+  bySource: { source: string; orders: number; items: number; revenue: number }[];
+}
+
+export interface IUpsellReport extends Omit<IUpsellBreakdown, "totalOrders"> {
+  /** Orders with a suggested item as a share of all orders, 0..1; null with no orders. */
+  attachRate: number | null;
+  previousAttachRate: number | null;
+}
+
+/** What one staff member put on orders in a window: lines they added at the till or to a table, and how many of those were suggestions. */
+export interface IWaiterPerformance {
+  memberId: string;
+  name: string;
+  /** Distinct orders they added at least one line to. */
+  orders: number;
+  items: number;
+  revenue: number;
+  /** Orders where one of their lines was a suggested item, and those lines. */
+  upsellOrders: number;
+  upsellItems: number;
+  upsellRevenue: number;
+}
+
 export interface IAnalyticsReport {
   period: ComparisonPeriod;
   range: IAnalyticsRange;
@@ -133,4 +163,5 @@ export interface IAnalyticsReport {
   tables: ITableTurnover[];
   prep: IPrepTime;
   dishes: IReportDishes;
+  upsell: IUpsellReport;
 }

@@ -37,7 +37,9 @@ export class OrderItemEntity {
   nextStatuses(): OrderItemStatus[] {
     const allowed = ALLOWED_ITEM_TRANSITIONS[this.item.status];
     if (this.orderType === OrderType.DELIVERY) {
-      return allowed.filter(status => status !== OrderItemStatus.SERVED && !(this.item.status === OrderItemStatus.SERVED && status === OrderItemStatus.READY));
+      return allowed.filter(
+        status => status !== OrderItemStatus.SERVED && !(this.item.status === OrderItemStatus.SERVED && status === OrderItemStatus.READY)
+      );
     }
     return allowed;
   }

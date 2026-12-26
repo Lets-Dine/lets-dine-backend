@@ -58,9 +58,7 @@ export class RealtimeOutboxService {
       .then(() => {
         // ponytail: probabilistic prune on 1% of writes — no cron needed on serverless; move to a scheduled job if write volume gets high.
         if (Math.random() < 0.01) {
-          void this.prisma.realtimeEvent
-            .deleteMany({ where: { createdAt: { lt: new Date(Date.now() - RETENTION_MS) } } })
-            .catch(() => {});
+          void this.prisma.realtimeEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - RETENTION_MS) } } }).catch(() => {});
         }
       })
       .catch(err => this.logger.warn(`Failed to write realtime outbox: ${err instanceof Error ? err.message : String(err)}`));
@@ -174,7 +172,9 @@ export class RealtimeOutboxService {
     const where = mins === 0 ? {} : { createdAt: { lt: new Date(Date.now() - mins * 60_000) } };
     const [{ count: deleted }, remaining] = await Promise.all([
       this.prisma.realtimeEvent.deleteMany({ where }),
-      this.prisma.realtimeEvent.count({ where: mins === 0 ? { id: { lt: 0n } } : { createdAt: { gte: new Date(Date.now() - mins * 60_000) } } }),
+      this.prisma.realtimeEvent.count({
+        where: mins === 0 ? { id: { lt: 0n } } : { createdAt: { gte: new Date(Date.now() - mins * 60_000) } },
+      }),
     ]);
     return { deleted, remaining };
   }

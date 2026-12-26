@@ -15,6 +15,8 @@ export interface IOrderItemCreate {
   variantId?: string | null;
   variantNameSnapshot?: string | null;
   variantPriceSnapshot?: number | null;
+  upsellSource?: string | null;
+  addedByMemberId?: string | null;
   /** Set for a combo line: its parts per one combo, frozen at order time. */
   comboSnapshot?: ComboSnapshotPart[];
 }

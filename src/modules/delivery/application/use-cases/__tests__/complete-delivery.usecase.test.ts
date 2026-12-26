@@ -55,7 +55,10 @@ describe("CompleteDeliveryUsecase", () => {
 
     it("should refuse payments that add up to more than was due at the door", async () => {
       // Arrange
-      const repo = { findOpenAssignment: jest.fn().mockResolvedValue({ id: "run-1", cashToCollect: 100000 }), completeAssignment: jest.fn() };
+      const repo = {
+        findOpenAssignment: jest.fn().mockResolvedValue({ id: "run-1", cashToCollect: 100000 }),
+        completeAssignment: jest.fn(),
+      };
       const usecase = new CompleteDeliveryUsecase(repo as unknown as DeliveryRepository);
 
       // Act + Assert

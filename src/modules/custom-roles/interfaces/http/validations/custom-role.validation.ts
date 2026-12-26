@@ -5,9 +5,7 @@ export const permissionSchema = z.custom<Permission>(value => ALL_PERMISSIONS.in
   message: "Unknown permission",
 });
 
-const permissionsSchema = z
-  .array(permissionSchema)
-  .transform(list => [...new Set(list)]);
+const permissionsSchema = z.array(permissionSchema).transform(list => [...new Set(list)]);
 
 export const createCustomRoleSchema = z.object({
   name: z.string().trim().min(2).max(40),

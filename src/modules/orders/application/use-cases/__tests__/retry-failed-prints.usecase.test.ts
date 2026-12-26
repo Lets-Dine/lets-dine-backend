@@ -4,7 +4,15 @@ import { PRINT_QUEUED } from "../../kitchen-ticket.service";
 import { RetryFailedPrintJobsUsecase } from "../print-jobs.usecases";
 
 const authUser = buildAuthEntity();
-const order = { id: "o1", branchId: authUser.branchId, restaurantId: authUser.restaurantId, tableId: "t1", floorId: null, orderType: OrderType.DINE_IN, status: OrderStatus.ACCEPTED };
+const order = {
+  id: "o1",
+  branchId: authUser.branchId,
+  restaurantId: authUser.restaurantId,
+  tableId: "t1",
+  floorId: null,
+  orderType: OrderType.DINE_IN,
+  status: OrderStatus.ACCEPTED,
+};
 const ticket = { id: "k1", station: KitchenStation.KITCHEN, printedAt: null, acknowledgedAt: null, readyAt: null };
 const printer = { id: "p1", fullKot: true, stations: [], tableAssignment: false, tableIds: [], floorIds: [] };
 

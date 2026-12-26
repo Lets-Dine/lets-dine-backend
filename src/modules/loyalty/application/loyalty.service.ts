@@ -46,7 +46,10 @@ export class LoyaltyService {
   }
 
   /** Takes back the points a bill earned (a reopened delivery is billed afresh, and earns again). Once per bill; a no-op when it earned none. */
-  async reverseForPayment(payment: { id: string; restaurantId: string; customerId: string | null; orderId: string }, tx: PrismaTransaction): Promise<void> {
+  async reverseForPayment(
+    payment: { id: string; restaurantId: string; customerId: string | null; orderId: string },
+    tx: PrismaTransaction
+  ): Promise<void> {
     if (!payment.customerId) return;
     const points = await this.loyaltyRepository.sumEarnedForPayment(payment.id, { tx });
     if (points <= 0) return;

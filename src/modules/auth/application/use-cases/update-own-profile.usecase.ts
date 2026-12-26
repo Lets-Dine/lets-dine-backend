@@ -32,7 +32,15 @@ export class UpdateOwnProfileUsecase {
       ...(dto.avatarUrl !== undefined && { avatarUrl: dto.avatarUrl }),
     });
     // The preference belongs to this membership, so it is per restaurant for someone who works at several.
-    const member = dto.dayCloseEmail === undefined ? null : await this.memberRepository.update(authEntity.memberId, { dayCloseEmail: dto.dayCloseEmail });
-    return { name: updated.name, phone: updated.phone, avatarUrl: updated.avatarUrl, ...(member && { dayCloseEmail: member.dayCloseEmail }) };
+    const member =
+      dto.dayCloseEmail === undefined
+        ? null
+        : await this.memberRepository.update(authEntity.memberId, { dayCloseEmail: dto.dayCloseEmail });
+    return {
+      name: updated.name,
+      phone: updated.phone,
+      avatarUrl: updated.avatarUrl,
+      ...(member && { dayCloseEmail: member.dayCloseEmail }),
+    };
   }
 }

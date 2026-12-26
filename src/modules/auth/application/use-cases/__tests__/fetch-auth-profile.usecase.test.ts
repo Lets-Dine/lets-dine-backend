@@ -43,7 +43,7 @@ describe("FetchAuthProfileUsecase", () => {
           restaurantId: authUser.restaurantId,
           role: StaffRole.OWNER,
           isActive: true,
-      dayCloseEmail: true,
+          dayCloseEmail: true,
           name: authUser.name,
           email: authUser.email,
           phone: null,

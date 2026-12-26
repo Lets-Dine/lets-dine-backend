@@ -18,7 +18,12 @@ import { KitchenStation } from "@prisma/client";
 import { SUBSCRIPTION_LOCKED_EVENT } from "../../../billing/domain/constants";
 import { DiningSessionService } from "../../../dining-sessions/application/dining-session.service";
 import { type IDiningSession, type IServiceRequest } from "../../../dining-sessions/domain/interfaces/dining-session.interface";
-import { KITCHEN_TICKET_CREATED, KITCHEN_TICKET_READY, KITCHEN_TICKET_UPDATED, PRINT_QUEUED } from "../../application/kitchen-ticket.service";
+import {
+  KITCHEN_TICKET_CREATED,
+  KITCHEN_TICKET_READY,
+  KITCHEN_TICKET_UPDATED,
+  PRINT_QUEUED,
+} from "../../application/kitchen-ticket.service";
 import { FetchSessionOrderUsecase } from "../../application/use-cases/fetch-session-order.usecase";
 import { type IKitchenTicket } from "../../domain/interfaces/kitchen-ticket.interface";
 import { type IOrderWithItems } from "../../domain/interfaces/order.interface";
@@ -243,7 +248,10 @@ export class OrdersGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // The station's room, and the pass (queue room) to warn when the station never acknowledges.
     const restaurantId = this.restaurantOfBranch.get(ticket.branchId);
     if (restaurantId) {
-      this.server.to(stationRoom(restaurantId, ticket.branchId, ticket.station)).to(restaurantQueueRoom(restaurantId, ticket.branchId)).emit(event, ticket);
+      this.server
+        .to(stationRoom(restaurantId, ticket.branchId, ticket.station))
+        .to(restaurantQueueRoom(restaurantId, ticket.branchId))
+        .emit(event, ticket);
       return;
     }
     // Not learnt yet (no one on that branch has subscribed since a restart): the rooms with a live member, by name.

@@ -219,14 +219,20 @@ export class DeliveryController {
     @Body() dto: SetDeliveryDiscountDto,
     @AuthUser() authEntity: AuthEntity
   ): Promise<IHttpResponse<IOrderWithItems>> {
-    return buildHttpResponse(await this.setDeliveryDiscountUsecase.execute(orderId, dto, authEntity), DELIVERY_SUCCESS_MESSAGES.DISCOUNT_SET);
+    return buildHttpResponse(
+      await this.setDeliveryDiscountUsecase.execute(orderId, dto, authEntity),
+      DELIVERY_SUCCESS_MESSAGES.DISCOUNT_SET
+    );
   }
 
   /** One step back (delivered → out, out → ready) any time before the order is settled. */
   @Post("orders/:orderId/back")
   @UseGuards(...GUARDS)
   @CheckPolicies(checkPermissionRules([["orders:advance"]]))
-  async stepBack(@Param("orderId", ParseUuidPipe) orderId: string, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IOrderWithItems>> {
+  async stepBack(
+    @Param("orderId", ParseUuidPipe) orderId: string,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IOrderWithItems>> {
     return buildHttpResponse(await this.stepBackDeliveryUsecase.execute(orderId, authEntity), DELIVERY_SUCCESS_MESSAGES.STEPPED_BACK);
   }
 

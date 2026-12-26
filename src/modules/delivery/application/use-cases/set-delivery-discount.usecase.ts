@@ -47,7 +47,8 @@ export class SetDeliveryDiscountUsecase {
 
     // Checked outside the transaction so that a refused PIN is recorded even though the change is refused. Whether it is needed
     // at all is decided inside, on the order as locked.
-    const approver = !can(authEntity, "payments:discount") && dto.approval ? await this.approvalService.verify(dto.approval, authEntity) : null;
+    const approver =
+      !can(authEntity, "payments:discount") && dto.approval ? await this.approvalService.verify(dto.approval, authEntity) : null;
 
     const updated = await this.orderRepository.$transaction(async tx => {
       // Assigning a courier takes the same lock, so the cash they are told to collect is never agreed against a total this is changing.
@@ -64,12 +65,15 @@ export class SetDeliveryDiscountUsecase {
       if (!reopened) {
         if (!OPEN.has(order.status) || wentOut) throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_TOO_LATE);
         // The courier's cash to collect was agreed against the old total when they were assigned.
-        if (await this.deliveryRepository.findOpenAssignment(scope, order.id, { tx })) throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_AFTER_ASSIGN);
+        if (await this.deliveryRepository.findOpenAssignment(scope, order.id, { tx }))
+          throw new ConflictException(DELIVERY_ERROR_MESSAGES.DISCOUNT_AFTER_ASSIGN);
       }
 
       const restaurant = await this.restaurantRepository.findByIdForBranch(order.restaurantId, order.branchId, { tx });
       if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
-      const lines = order.items.filter(line => line.status !== OrderItemStatus.CANCELLED).map(line => ({ unitPrice: line.unitPrice, quantity: line.quantity }));
+      const lines = order.items
+        .filter(line => line.status !== OrderItemStatus.CANCELLED)
+        .map(line => ({ unitPrice: line.unitPrice, quantity: line.quantity }));
       const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
       if (dto.discount > subtotal) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.DISCOUNT_EXCEEDS_SUBTOTAL);
 

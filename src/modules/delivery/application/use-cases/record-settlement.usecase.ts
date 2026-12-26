@@ -38,8 +38,10 @@ export class RecordSettlementUsecase {
     // later (a courier who returned less than they collected) is received here: it moves no money in the cash book, since the sale
     // already counted it, but a fee netted off it is a real expense. A payout, by contrast, can't net cash off.
     // Cash is received as cash: the sale already put it in the drawer, so a bank transfer here would leave the bank short.
-    if (dto.direction === DeliverySettlementDirection.COLLECT && dto.method !== DeliverySettlementMethod.CASH) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.COLLECT_IN_CASH);
-    if (dto.direction === DeliverySettlementDirection.PAYOUT && dto.offset > 0) throw new BadRequestException(DELIVERY_ERROR_MESSAGES.NO_NETTING);
+    if (dto.direction === DeliverySettlementDirection.COLLECT && dto.method !== DeliverySettlementMethod.CASH)
+      throw new BadRequestException(DELIVERY_ERROR_MESSAGES.COLLECT_IN_CASH);
+    if (dto.direction === DeliverySettlementDirection.PAYOUT && dto.offset > 0)
+      throw new BadRequestException(DELIVERY_ERROR_MESSAGES.NO_NETTING);
 
     const account =
       dto.accountKind === DeliveryAccountKind.PARTNER

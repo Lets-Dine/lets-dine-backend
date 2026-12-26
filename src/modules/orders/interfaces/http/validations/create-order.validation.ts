@@ -13,6 +13,8 @@ export const createOrderBase = z.object({
         note: z.string().max(280).optional(),
         addOnIds: z.array(z.string().uuid()).max(20).optional().default([]),
         variantId: z.string().uuid().optional(),
+        /** Set when the diner added this from a suggestion, for upsell attribution. */
+        upsellSource: z.enum(["cart_strip", "order_nudge", "waiter_chip"]).optional(),
         /** For a combo with "pick one" parts: which option the diner chose in each. */
         comboChoices: z
           .array(z.object({ slot: z.number().int().min(0).max(11), dishId: z.string().uuid() }))

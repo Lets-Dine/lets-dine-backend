@@ -60,12 +60,7 @@ export class MoveOrderItemUsecase {
     private readonly eventEmitter: EventEmitter2
   ) {}
 
-  async execute(
-    orderId: string,
-    itemId: string,
-    dto: MoveOrderItemInput,
-    authEntity: AuthEntity
-  ): Promise<IMoveOrderItemResult> {
+  async execute(orderId: string, itemId: string, dto: MoveOrderItemInput, authEntity: AuthEntity): Promise<IMoveOrderItemResult> {
     const initialOrder = await this.orderRepository.findById(orderId);
     if (!initialOrder || !isInActiveBranch(authEntity, initialOrder)) {
       throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
@@ -81,12 +76,7 @@ export class MoveOrderItemUsecase {
       this.diningTableRepository.findById(initialOrder.tableId),
       this.diningTableRepository.findById(dto.targetTableId),
     ]);
-    if (
-      !sourceTable ||
-      !targetTable ||
-      !isInActiveBranch(authEntity, sourceTable) ||
-      sourceTable.branchId !== targetTable.branchId
-    ) {
+    if (!sourceTable || !targetTable || !isInActiveBranch(authEntity, sourceTable) || sourceTable.branchId !== targetTable.branchId) {
       throw new NotFoundException(DINING_TABLE_ERROR_MESSAGES.NOT_FOUND);
     }
     if (!targetTable.isActive) {
@@ -178,9 +168,7 @@ export class MoveOrderItemUsecase {
 
       // Snapshot source kitchen tickets before detaching (needed for combo per-station readiness on PREPARING items).
       const sourceTickets =
-        item.status === OrderItemStatus.PREPARING
-          ? await this.kitchenTicketRepository.findByOrder(sourceOrder.id, { tx })
-          : [];
+        item.status === OrderItemStatus.PREPARING ? await this.kitchenTicketRepository.findByOrder(sourceOrder.id, { tx }) : [];
 
       // Find an open, unpaid order on the target session, or create one.
       const latestTarget = await this.orderRepository.findLatestByTableId(targetTable.id, authEntity.restaurantId, { tx });
@@ -239,7 +227,10 @@ export class MoveOrderItemUsecase {
       if (!freshSource || !freshTarget) throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
 
       const sourceLive = freshSource.items.filter(i => i.status !== OrderItemStatus.CANCELLED);
-      const sourceDiscount = Math.min(freshSource.discount, sourceLive.reduce((s, i) => s + i.unitPrice * i.quantity, 0));
+      const sourceDiscount = Math.min(
+        freshSource.discount,
+        sourceLive.reduce((s, i) => s + i.unitPrice * i.quantity, 0)
+      );
       const sourceTotals = recalculateOrderTotals(sourceLive, restaurant, sourceDiscount, freshSource.deliveryFee ?? 0);
       const now = new Date();
 

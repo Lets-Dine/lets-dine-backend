@@ -190,9 +190,7 @@ describe("MoveOrderItemUsecase", () => {
     h.orderRepository.findById.mockResolvedValue(preparingOrder);
 
     await expect(h.usecase.execute("ord-1", "item-1", { targetTableId: "t-a" }, waiter)).rejects.toThrow(ForbiddenException);
-    await expect(h.usecase.execute("ord-1", "item-1", { targetTableId: "t-a", quantity: 1 }, manager)).rejects.toThrow(
-      ConflictException
-    );
+    await expect(h.usecase.execute("ord-1", "item-1", { targetTableId: "t-a", quantity: 1 }, manager)).rejects.toThrow(ConflictException);
   });
 
   it("detaches PREPARING item from source ticket without voiding and creates pre-acknowledged tracking ticket on target", async () => {

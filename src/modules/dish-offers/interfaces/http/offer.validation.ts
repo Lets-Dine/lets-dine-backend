@@ -24,7 +24,7 @@ const base = z.object({
 });
 
 export const createOfferSchema = base
-  .refine(offer => (offer.dishIds.length > 0) !== (offer.categoryId !== null), "Set dishes or a category, not both")
+  .refine(offer => offer.dishIds.length > 0 !== (offer.categoryId !== null), "Set dishes or a category, not both")
   .refine(offer => offer.startMinute < offer.endMinute, "The window must end after it starts")
   .refine(offer => !offer.startsOn || !offer.endsOn || offer.startsOn <= offer.endsOn, "The end date is before the start date");
 

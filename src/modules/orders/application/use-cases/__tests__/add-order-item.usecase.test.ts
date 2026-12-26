@@ -99,6 +99,17 @@ describe("AddOrderItemUsecase", () => {
   });
 
   describe("execute", () => {
+    it("should record where the suggestion came from on a new line", async () => {
+      const order = { id: "order-1", reference: "#1001", sessionId: openSession.id, status: OrderStatus.PENDING, items: [] };
+      orderRepository.findLatestByTableId.mockResolvedValue(order as any);
+      orderRepository.syncItems.mockResolvedValue({ id: "order-1" } as any);
+
+      await usecase.execute("table-1", { dishId: "dish-1", addOnIds: [], upsellSource: "waiter_chip" }, authUser);
+
+      const [, changes] = orderRepository.syncItems.mock.calls[0];
+      expect(changes.create[0]).toMatchObject({ dishId: "dish-1", upsellSource: "waiter_chip" });
+    });
+
     it("should append a new line when the dish isn't already on the order", async () => {
       // Arrange
       const order = { id: "order-1", reference: "#1001", sessionId: openSession.id, status: OrderStatus.PENDING, items: [] };
@@ -122,6 +133,7 @@ describe("AddOrderItemUsecase", () => {
             variantId: null,
             variantNameSnapshot: null,
             variantPriceSnapshot: null,
+            addedByMemberId: authUser.memberId,
             addOns: [],
           },
         ],
@@ -159,6 +171,7 @@ describe("AddOrderItemUsecase", () => {
           variantId: null,
           variantNameSnapshot: null,
           variantPriceSnapshot: null,
+          addedByMemberId: authUser.memberId,
           addOns: [{ addOnId: cheese.id, nameSnapshot: cheese.name, priceSnapshot: cheese.price }],
         },
       ]);
@@ -289,6 +302,7 @@ describe("AddOrderItemUsecase", () => {
           variantId: null,
           variantNameSnapshot: null,
           variantPriceSnapshot: null,
+          addedByMemberId: authUser.memberId,
           addOns: [],
         },
       ]);
@@ -419,6 +433,7 @@ describe("AddOrderItemUsecase", () => {
         variantId: large.id,
         variantNameSnapshot: large.name,
         variantPriceSnapshot: large.price,
+        addedByMemberId: authUser.memberId,
       });
       expect(totals.subtotal).toBe(large.price);
     });
@@ -516,6 +531,7 @@ describe("AddOrderItemUsecase", () => {
               variantId: null,
               variantNameSnapshot: null,
               variantPriceSnapshot: null,
+              addedByMemberId: authUser.memberId,
               addOns: [],
             },
           ],

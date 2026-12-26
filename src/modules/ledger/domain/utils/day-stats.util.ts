@@ -23,7 +23,14 @@ const qty = (n: number, unit: string) => {
   const big = unit === "g" ? "kg" : unit === "ml" ? "L" : null;
   return big && Math.abs(n) >= 1000 ? `${Number((n / 1000).toFixed(2))} ${big}` : `${n} ${unit}`;
 };
-const REASON: Record<string, string> = { SPOILED: "spoiled", EXPIRED: "expired", SPILLED: "spilled", TRIM: "prep trim", RETURNED: "sent back", OTHER: "other" };
+const REASON: Record<string, string> = {
+  SPOILED: "spoiled",
+  EXPIRED: "expired",
+  SPILLED: "spilled",
+  TRIM: "prep trim",
+  RETURNED: "sent back",
+  OTHER: "other",
+};
 
 /** The stock section of the day-close mail, or null on a calm day. Pure so the thresholds can be tested. */
 export function stockWatch(
@@ -33,7 +40,9 @@ export function stockWatch(
 ): IStockWatch | null {
   const out = ingredients.filter(i => i.quantity <= 0);
   // Least stocked relative to its line first.
-  const low = ingredients.filter(i => i.quantity > 0 && i.parLevel > 0 && i.quantity <= i.parLevel).sort((a, b) => a.quantity / a.parLevel - b.quantity / b.parLevel);
+  const low = ingredients
+    .filter(i => i.quantity > 0 && i.parLevel > 0 && i.quantity <= i.parLevel)
+    .sort((a, b) => a.quantity / a.parLevel - b.quantity / b.parLevel);
   const expNames = [...new Set(expiring.map(e => e.name))];
   const result: IStockWatch = {
     outCount: out.length,
@@ -41,10 +50,21 @@ export function stockWatch(
     out: out.slice(0, SHOWN).map(i => i.name),
     low: low.slice(0, SHOWN).map(i => ({ name: i.name, quantity: qty(i.quantity, i.unit) })),
     expiring: expiring.length
-      ? { count: expNames.length, value: expiring.reduce((t, e) => t + (e.value ?? 0), 0), unpriced: expiring.some(e => e.value === null), names: expNames.slice(0, SHOWN) }
+      ? {
+          count: expNames.length,
+          value: expiring.reduce((t, e) => t + (e.value ?? 0), 0),
+          unpriced: expiring.some(e => e.value === null),
+          names: expNames.slice(0, SHOWN),
+        }
       : null,
     waste: waste.count
-      ? { count: waste.count, cost: waste.cost, unpriced: waste.unpriced > 0, topReason: REASON[waste.byReason[0].reason] ?? waste.byReason[0].reason.toLowerCase(), topIngredient: waste.byIngredient[0].name }
+      ? {
+          count: waste.count,
+          cost: waste.cost,
+          unpriced: waste.unpriced > 0,
+          topReason: REASON[waste.byReason[0].reason] ?? waste.byReason[0].reason.toLowerCase(),
+          topIngredient: waste.byIngredient[0].name,
+        }
       : null,
   };
   return result.outCount || result.lowCount || result.expiring || result.waste ? result : null;

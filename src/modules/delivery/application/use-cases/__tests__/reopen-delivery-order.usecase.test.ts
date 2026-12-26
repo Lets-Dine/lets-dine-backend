@@ -8,7 +8,15 @@ import { ReopenDeliveryOrderUsecase } from "../reopen-delivery-order.usecase";
 
 const manager = buildAuthEntity();
 const ORDER_ID = "55555555-5555-4555-8555-555555555555";
-const order = { id: ORDER_ID, reference: "#1042", restaurantId: manager.restaurantId, branchId: manager.branchId, orderType: "DELIVERY", status: "COMPLETED", sessionId: "sess-1" };
+const order = {
+  id: ORDER_ID,
+  reference: "#1042",
+  restaurantId: manager.restaurantId,
+  branchId: manager.branchId,
+  orderType: "DELIVERY",
+  status: "COMPLETED",
+  sessionId: "sess-1",
+};
 const payment = {
   id: "pay-1",
   restaurantId: manager.restaurantId,
@@ -64,11 +72,15 @@ describe("ReopenDeliveryOrderUsecase", () => {
   });
 
   it("should refuse an order that is not settled, or whose bill is part-paid, on credit or already refunded", async () => {
-    await expect(build({ order: { status: "SETTLE" } }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(ConflictException);
-    await expect(build({ payment: null }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(ConflictException);
-    await expect(build({ payment: { paidAmount: 30000, paymentStatus: "PARTIALLY_PAID" } }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(
+    await expect(build({ order: { status: "SETTLE" } }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(
       ConflictException
     );
-    await expect(build({ payment: { refundedAmount: 1000 } }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(ConflictException);
+    await expect(build({ payment: null }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(ConflictException);
+    await expect(
+      build({ payment: { paidAmount: 30000, paymentStatus: "PARTIALLY_PAID" } }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)
+    ).rejects.toThrow(ConflictException);
+    await expect(build({ payment: { refundedAmount: 1000 } }).usecase.execute(ORDER_ID, { reason: "x y z" }, manager)).rejects.toThrow(
+      ConflictException
+    );
   });
 });

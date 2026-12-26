@@ -60,7 +60,13 @@ export class ReopenDeliveryOrderUsecase {
         const refund = await this.paymentRepository.addRefund(
           payment.id,
           actor,
-          { amount: tender.amount, ...route, tenderId: tender.id, reason: `Settlement reopened: ${dto.reason}`, idempotencyKey: `reopen:${tender.id}` },
+          {
+            amount: tender.amount,
+            ...route,
+            tenderId: tender.id,
+            reason: `Settlement reopened: ${dto.reason}`,
+            idempotencyKey: `reopen:${tender.id}`,
+          },
           { tx }
         );
         if (!refund) throw new ConflictException(PAYMENT_ERROR_MESSAGES.OVER_REFUND);

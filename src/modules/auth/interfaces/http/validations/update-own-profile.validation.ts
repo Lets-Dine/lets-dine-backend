@@ -11,8 +11,11 @@ export const updateOwnProfileSchema = z
     /** Whether this member gets the day-close summary email. */
     dayCloseEmail: z.boolean().optional(),
   })
-  .refine(value => value.name !== undefined || value.phone !== undefined || value.avatarUrl !== undefined || value.dayCloseEmail !== undefined, {
-    message: "Provide a name, phone number, photo or email preference",
-  });
+  .refine(
+    value => value.name !== undefined || value.phone !== undefined || value.avatarUrl !== undefined || value.dayCloseEmail !== undefined,
+    {
+      message: "Provide a name, phone number, photo or email preference",
+    }
+  );
 
 export type UpdateOwnProfileInput = z.infer<typeof updateOwnProfileSchema>;

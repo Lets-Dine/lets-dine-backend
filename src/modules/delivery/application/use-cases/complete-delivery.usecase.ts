@@ -22,7 +22,15 @@ export class CompleteDeliveryUsecase {
     if (!open) return null;
     // Cash the courier took plus what was paid the restaurant directly can never be more than was due at the door.
     const direct = (dto.tenders ?? []).reduce((sum, part) => sum + part.amount, 0);
-    if (open.cashToCollect > 0 && Math.min(dto.cashCollected, open.cashToCollect) + direct > open.cashToCollect) throw new ConflictException(DELIVERY_ERROR_MESSAGES.PAID_MORE_THAN_DUE);
-    return this.deliveryRepository.completeAssignment(open.id, dto.cashCollected, authEntity.sub, dto.paymentMethodConfigId, dto.paymentAccountId, dto.tenders);
+    if (open.cashToCollect > 0 && Math.min(dto.cashCollected, open.cashToCollect) + direct > open.cashToCollect)
+      throw new ConflictException(DELIVERY_ERROR_MESSAGES.PAID_MORE_THAN_DUE);
+    return this.deliveryRepository.completeAssignment(
+      open.id,
+      dto.cashCollected,
+      authEntity.sub,
+      dto.paymentMethodConfigId,
+      dto.paymentAccountId,
+      dto.tenders
+    );
   }
 }

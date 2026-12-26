@@ -105,13 +105,19 @@ class LoyaltyRepositoryImpl implements LoyaltyRepository {
   }
 
   async sumEarnedForPayment(paymentId: string, options?: ILoyaltyOptions): Promise<number> {
-    const sum = await (options?.tx ?? this.prisma).loyaltyEntry.aggregate({ where: { paymentId, type: LoyaltyEntryType.EARN }, _sum: { points: true } });
+    const sum = await (options?.tx ?? this.prisma).loyaltyEntry.aggregate({
+      where: { paymentId, type: LoyaltyEntryType.EARN },
+      _sum: { points: true },
+    });
     return sum._sum.points ?? 0;
   }
 
   async sumEarnedForOrder(orderId: string, options?: ILoyaltyOptions): Promise<number> {
     const prisma = options?.tx ?? this.prisma;
-    const sum = await prisma.loyaltyEntry.aggregate({ where: { orderId, type: { in: [LoyaltyEntryType.EARN, LoyaltyEntryType.REVERSAL] } }, _sum: { points: true } });
+    const sum = await prisma.loyaltyEntry.aggregate({
+      where: { orderId, type: { in: [LoyaltyEntryType.EARN, LoyaltyEntryType.REVERSAL] } },
+      _sum: { points: true },
+    });
     return sum._sum.points ?? 0;
   }
 

@@ -75,7 +75,11 @@ describe("SetDeliveryDiscountUsecase", () => {
     expect(refused.orderRepo.update).not.toHaveBeenCalled();
 
     const approved = build();
-    await approved.usecase.execute(ORDER_ID, { discount: 5000, approval: { memberId: "77777777-7777-4777-8777-777777777777", pin: "1234" } }, staff);
+    await approved.usecase.execute(
+      ORDER_ID,
+      { discount: 5000, approval: { memberId: "77777777-7777-4777-8777-777777777777", pin: "1234" } },
+      staff
+    );
     expect(approved.approvals.verify).toHaveBeenCalled();
     expect(approved.orderRepo.update).toHaveBeenCalled();
   });
@@ -89,7 +93,9 @@ describe("SetDeliveryDiscountUsecase", () => {
 
   it("should refuse once a courier is assigned, once the order is out, or more than the items", async () => {
     await expect(build({ assigned: true }).usecase.execute(ORDER_ID, { discount: 1000 }, owner)).rejects.toThrow(ConflictException);
-    await expect(build({ order: { ...order, status: "OUT_FOR_DELIVERY" } }).usecase.execute(ORDER_ID, { discount: 1000 }, owner)).rejects.toThrow(ConflictException);
+    await expect(
+      build({ order: { ...order, status: "OUT_FOR_DELIVERY" } }).usecase.execute(ORDER_ID, { discount: 1000 }, owner)
+    ).rejects.toThrow(ConflictException);
     await expect(build().usecase.execute(ORDER_ID, { discount: 90001 }, owner)).rejects.toThrow(BadRequestException);
     // Pulled back to READY by an item moved back, but its cash bill was already opened at dispatch.
     await expect(build({ dispatched: true }).usecase.execute(ORDER_ID, { discount: 1000 }, owner)).rejects.toThrow(ConflictException);

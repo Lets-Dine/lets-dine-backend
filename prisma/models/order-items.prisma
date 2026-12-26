@@ -16,6 +16,10 @@ model OrderItem {
   /// A snapshot, so editing the combo later never rewrites an old order.
   comboSnapshot        Json?           @map("combo_snapshot")
   quantity             Int             @map("quantity")
+  /// Where the diner was nudged to add this line ("cart_strip"), so attach rate and upsell revenue are plain SQL. Null = chosen unprompted.
+  upsellSource         String?         @map("upsell_source")
+  /// The staff member who put this line on the order (till or table add); null for a diner's own order and for lines from before this was kept.
+  addedByMemberId      String?         @map("added_by_member_id") @db.Uuid
   notes                String          @default("") @map("notes")
   /// §20 — the kitchen fires and plates dishes independently; this is the unit
   /// that actually moves through the pass. `Order.status` is derived from these.
@@ -35,6 +39,7 @@ model OrderItem {
   @@index([orderId])
   @@index([dishId])
   @@index([variantId])
+  @@index([addedByMemberId])
   @@map("order_items")
   @@schema("public")
 }

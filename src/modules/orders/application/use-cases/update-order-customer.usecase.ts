@@ -33,7 +33,8 @@ export class UpdateOrderCustomerUsecase {
     const updated = await this.orderRepository.$transaction(async tx => {
       const existing = await this.orderRepository.findById(id, { tx });
       if (!existing || !isInActiveBranch(authEntity, existing)) throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
-      if (existing.orderType === OrderType.DELIVERY || !isOpen(existing)) throw new BadRequestException(ORDER_ERROR_MESSAGES.CUSTOMER_LOCKED);
+      if (existing.orderType === OrderType.DELIVERY || !isOpen(existing))
+        throw new BadRequestException(ORDER_ERROR_MESSAGES.CUSTOMER_LOCKED);
 
       const visit = existing.tableId && !existing.floorId;
       if (visit) await this.orderRepository.lockTable(existing.tableId!, { tx });
@@ -41,7 +42,8 @@ export class UpdateOrderCustomerUsecase {
         ? (await this.orderRepository.findBySessionId(existing.sessionId, existing.restaurantId, existing.branchId)).filter(isOpen)
         : [existing];
       for (const order of targets) {
-        if (await this.orderRepository.hasBilledItems({ orderId: order.id }, { tx })) throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
+        if (await this.orderRepository.hasBilledItems({ orderId: order.id }, { tx }))
+          throw new ConflictException(ORDER_ERROR_MESSAGES.ITEM_BILLED);
       }
 
       const customer = dto.customer

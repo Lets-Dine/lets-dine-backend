@@ -8,8 +8,19 @@ describe("day stats helpers", () => {
   });
 
   it("finds the busiest local hour across weekdays, earlier hour winning a tie, null when empty", () => {
-    expect(busiestHour([{ weekday: 0, hour: 13, orders: 5 }, { weekday: 1, hour: 13, orders: 4 }, { weekday: 0, hour: 19, orders: 8 }])).toEqual({ hour: 13, orders: 9 });
-    expect(busiestHour([{ weekday: 0, hour: 9, orders: 3 }, { weekday: 0, hour: 20, orders: 3 }])).toEqual({ hour: 9, orders: 3 });
+    expect(
+      busiestHour([
+        { weekday: 0, hour: 13, orders: 5 },
+        { weekday: 1, hour: 13, orders: 4 },
+        { weekday: 0, hour: 19, orders: 8 },
+      ])
+    ).toEqual({ hour: 13, orders: 9 });
+    expect(
+      busiestHour([
+        { weekday: 0, hour: 9, orders: 3 },
+        { weekday: 0, hour: 20, orders: 3 },
+      ])
+    ).toEqual({ hour: 9, orders: 3 });
     expect(busiestHour([])).toBeNull();
   });
 

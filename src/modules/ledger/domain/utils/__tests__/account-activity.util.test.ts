@@ -53,7 +53,11 @@ describe("accountActivity", () => {
   });
 
   it("an expense paid from a named wallet leaves the wallet, not the bank, and counts as off-cash", () => {
-    const { totals, byAccount } = accountActivity(accounts, [], [expense(ExpenseKind.EXPENSE, 250, { accountId: "wallet", method: PaymentMethod.QR })]);
+    const { totals, byAccount } = accountActivity(
+      accounts,
+      [],
+      [expense(ExpenseKind.EXPENSE, 250, { accountId: "wallet", method: PaymentMethod.QR })]
+    );
 
     expect(totals).toMatchObject({ cashExpenses: 0, cardExpenses: 250 });
     expect(netOf(byAccount.get("wallet"))).toBe(-250);
@@ -61,7 +65,10 @@ describe("accountActivity", () => {
   });
 
   it("still totals rows whose side has no default account, just without assigning them to any account", () => {
-    const noDefaults = [{ ...drawer, isDefault: false }, { ...bank, isDefault: false }];
+    const noDefaults = [
+      { ...drawer, isDefault: false },
+      { ...bank, isDefault: false },
+    ];
     const { totals, byAccount } = accountActivity(noDefaults, [sale(PaymentMethod.CARD, 300)], []);
 
     expect(totals.cardSales).toBe(300);

@@ -69,7 +69,9 @@ export abstract class MoneyAccountRepository {
   abstract createMethod(data: IPaymentMethodConfigCreate, options?: IMoneyAccountOptions): Promise<IPaymentMethodConfig>;
   abstract updateMethod(
     id: string,
-    data: Partial<Pick<IPaymentMethodConfig, "name" | "accountId" | "allowAccountOverride" | "enabled" | "sortOrder" | "qrImageUrl" | "archivedAt">>,
+    data: Partial<
+      Pick<IPaymentMethodConfig, "name" | "accountId" | "allowAccountOverride" | "enabled" | "sortOrder" | "qrImageUrl" | "archivedAt">
+    >,
     options?: IMoneyAccountOptions
   ): Promise<IPaymentMethodConfig>;
 

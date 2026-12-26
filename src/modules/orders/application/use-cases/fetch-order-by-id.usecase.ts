@@ -30,7 +30,10 @@ export class FetchOrderByIdUsecase {
       throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
     }
 
-    const [tickets, failures] = await Promise.all([this.kitchenTicketRepository.findByOrder(id), this.printJobRepository.findFailedByOrder(id)]);
+    const [tickets, failures] = await Promise.all([
+      this.kitchenTicketRepository.findByOrder(id),
+      this.printJobRepository.findFailedByOrder(id),
+    ]);
     const printErrors = new Map(failures.flatMap(f => f.ticketIds.map(ticketId => [ticketId, f.lastError] as const)));
     return {
       ...order,

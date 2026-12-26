@@ -17,9 +17,10 @@ import { FetchOrderComparisonUsecase } from "../../application/use-cases/fetch-o
 import { FetchProfitLossUsecase } from "../../application/use-cases/fetch-profit-loss.usecase";
 import { FetchRevenueComparisonUsecase } from "../../application/use-cases/fetch-revenue-comparison.usecase";
 import { FetchRevenueTrendUsecase } from "../../application/use-cases/fetch-revenue-trend.usecase";
+import { FetchWaiterLeaderboardUsecase } from "../../application/use-cases/fetch-waiter-leaderboard.usecase";
 import { FetchTopSellingDishesUsecase } from "../../application/use-cases/fetch-top-selling-dishes.usecase";
 import { ANALYTICS_SUCCESS_MESSAGES } from "../../domain/constants";
-import { IAnalyticsReport } from "../../domain/interfaces/analytics-report.interface";
+import { IAnalyticsReport, IWaiterPerformance } from "../../domain/interfaces/analytics-report.interface";
 import {
   IAnalyticsOverview,
   IBranchPerformance,
@@ -40,7 +41,8 @@ export class AnalyticsController {
     private readonly fetchOrderComparisonUsecase: FetchOrderComparisonUsecase,
     private readonly fetchTopSellingDishesUsecase: FetchTopSellingDishesUsecase,
     private readonly fetchBranchPerformanceUsecase: FetchBranchPerformanceUsecase,
-    private readonly fetchProfitLossUsecase: FetchProfitLossUsecase
+    private readonly fetchProfitLossUsecase: FetchProfitLossUsecase,
+    private readonly fetchWaiterLeaderboardUsecase: FetchWaiterLeaderboardUsecase
   ) {}
 
   @Get()
@@ -57,6 +59,17 @@ export class AnalyticsController {
   async fetchReport(@Query() query: FetchAnalyticsReportDto, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IAnalyticsReport>> {
     const report = await this.fetchAnalyticsReportUsecase.execute(query, authEntity);
     return buildHttpResponse(report, ANALYTICS_SUCCESS_MESSAGES.ANALYTICS_REPORT_FETCHED);
+  }
+
+  @Get("waiters")
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["analytics:view"]]))
+  async fetchWaiters(
+    @Query() query: FetchAnalyticsReportDto,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IWaiterPerformance[]>> {
+    const rows = await this.fetchWaiterLeaderboardUsecase.execute(query, authEntity);
+    return buildHttpResponse(rows, ANALYTICS_SUCCESS_MESSAGES.WAITER_LEADERBOARD_FETCHED);
   }
 
   @Get("revenue")

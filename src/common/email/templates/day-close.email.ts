@@ -18,6 +18,8 @@ export interface IDayStats {
   /** Best sellers by units, at most three. */
   topDishes: { name: string; units: number; revenue: number }[];
   mix: { label: string; orders: number; total: number }[];
+  /** Items diners added from the cart's suggestions, and what they came to; null when there were none. */
+  upsell: { items: number; revenue: number } | null;
   /** Restaurant-local hour (0-23). */
   busiestHour: { hour: number; orders: number } | null;
 }
@@ -66,10 +68,12 @@ export interface IDayCloseEmail {
 const shortOrOver = (minor: number) => (minor < 0 ? `Short ${formatMinor(-minor)}` : `Over ${formatMinor(minor)}`);
 
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
-const change = (pct: number | null) => (pct === null ? "" : pct === 0 ? "same as last week" : `${pct > 0 ? "+" : "-"}${Math.abs(pct)}% vs last week`);
+const change = (pct: number | null) =>
+  pct === null ? "" : pct === 0 ? "same as last week" : `${pct > 0 ? "+" : "-"}${Math.abs(pct)}% vs last week`;
 const tone = (pct: number | null) => (pct === null || pct === 0 ? undefined : pct > 0 ? ("good" as const) : ("bad" as const));
 
-const format = (d: Date, timeZone: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(d);
+const format = (d: Date, timeZone: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(d);
 
 /** The day-close summary an owner gets when a branch closes its books. */
 export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
@@ -82,7 +86,8 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
   const net = sales + d.income - d.expenses;
   // Judged per account: a shortfall in one and a surplus in another must not read as balanced.
   const off = d.accounts.filter(a => a.variance !== 0);
-  const verdict = off.length === 0 ? "Balanced" : off.length === 1 ? `${shortOrOver(off[0].variance)} ${d.currency}` : `${off.length} accounts off`;
+  const verdict =
+    off.length === 0 ? "Balanced" : off.length === 1 ? `${shortOrOver(off[0].variance)} ${d.currency}` : `${off.length} accounts off`;
   const by = d.closedByName ? `Closed by ${d.closedByName} at ${time}` : `Closed at ${time}`;
   const subject = `${d.restaurantName} - day closed, ${shortDate} - ${verdict.toLowerCase()}`;
 
@@ -101,7 +106,18 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
         { cells: ["Average order", money(s.averageOrder), change(s.valueChange)], tone: tone(s.valueChange) },
         ...(s.discount ? [{ cells: ["Discounts given", money(s.discount), ""] }] : []),
         ...(s.cancelled ? [{ cells: ["Cancelled orders", String(s.cancelled), ""] }] : []),
-        ...(s.busiestHour ? [{ cells: ["Busiest hour", `${hourLabel(s.busiestHour.hour)} - ${hourLabel((s.busiestHour.hour + 1) % 24)}`, `${s.busiestHour.orders} orders`] }] : []),
+        ...(s.upsell ? [{ cells: ["Added from suggestions", `${s.upsell.items} items`, money(s.upsell.revenue)] }] : []),
+        ...(s.busiestHour
+          ? [
+              {
+                cells: [
+                  "Busiest hour",
+                  `${hourLabel(s.busiestHour.hour)} - ${hourLabel((s.busiestHour.hour + 1) % 24)}`,
+                  `${s.busiestHour.orders} orders`,
+                ],
+              },
+            ]
+          : []),
       ]
     : [];
   const dishRows: IRow[] = (s?.topDishes ?? []).map(t => ({ cells: [t.name, `${t.units} sold`, money(t.revenue)] }));
@@ -111,9 +127,39 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
   const stockRows: IRow[] = k
     ? [
         ...(k.outCount ? [{ cells: ["Out of stock", names(k.out, k.outCount)], tone: "bad" as const }] : []),
-        ...(k.lowCount ? [{ cells: ["Running low", names(k.low.map(l => `${l.name} (${l.quantity})`), k.lowCount)] }] : []),
-        ...(k.expiring ? [{ cells: ["Expiring within 3 days", `${names(k.expiring.names, k.expiring.count)} - ${k.expiring.unpriced ? "at least " : ""}${money(k.expiring.value)}`] }] : []),
-        ...(k.waste ? [{ cells: ["Thrown away today", `${k.waste.unpriced ? "at least " : ""}${money(k.waste.cost)} - mostly ${k.waste.topIngredient} (${k.waste.topReason})`] }] : []),
+        ...(k.lowCount
+          ? [
+              {
+                cells: [
+                  "Running low",
+                  names(
+                    k.low.map(l => `${l.name} (${l.quantity})`),
+                    k.lowCount
+                  ),
+                ],
+              },
+            ]
+          : []),
+        ...(k.expiring
+          ? [
+              {
+                cells: [
+                  "Expiring within 3 days",
+                  `${names(k.expiring.names, k.expiring.count)} - ${k.expiring.unpriced ? "at least " : ""}${money(k.expiring.value)}`,
+                ],
+              },
+            ]
+          : []),
+        ...(k.waste
+          ? [
+              {
+                cells: [
+                  "Thrown away today",
+                  `${k.waste.unpriced ? "at least " : ""}${money(k.waste.cost)} - mostly ${k.waste.topIngredient} (${k.waste.topReason})`,
+                ],
+              },
+            ]
+          : []),
       ]
     : [];
   const movements: IRow[] = [
@@ -142,7 +188,10 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
     ...(stockRows.length ? ["", "Stock to watch:", ...stockRows.map(r => r.cells.join(": "))] : []),
     "",
     `Accounts (${d.currency}):`,
-    ...d.accounts.map(a => `${a.name}: expected ${formatMinor(a.expected)}, counted ${formatMinor(a.counted)}, ${a.variance === 0 ? "balanced" : shortOrOver(a.variance).toLowerCase()}`),
+    ...d.accounts.map(
+      a =>
+        `${a.name}: expected ${formatMinor(a.expected)}, counted ${formatMinor(a.counted)}, ${a.variance === 0 ? "balanced" : shortOrOver(a.variance).toLowerCase()}`
+    ),
     ...(d.note ? ["", `Note: ${d.note}`] : []),
     "",
     `See today's insights: ${BRAND.url}/admin/analytics?period=today`,

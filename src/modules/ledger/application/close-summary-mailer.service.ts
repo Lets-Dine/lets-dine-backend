@@ -34,7 +34,10 @@ export class CloseSummaryMailer {
         this.ledgerRepository.findBranchInfo(close.branchId),
         this.ledgerRepository.findBranchAccounts(scope),
         // ponytail: first 50 owners only; a restaurant has a handful.
-        this.memberRepository.fetchAll({ restaurantId: close.restaurantId, role: StaffRole.OWNER, isActive: true, dayCloseEmail: true }, { limit: 50 }),
+        this.memberRepository.fetchAll(
+          { restaurantId: close.restaurantId, role: StaffRole.OWNER, isActive: true, dayCloseEmail: true },
+          { limit: 50 }
+        ),
       ]);
       if (!restaurant || owners.rows.length === 0) return;
 
@@ -43,7 +46,12 @@ export class CloseSummaryMailer {
       const names = new Map(accountRefs.map(a => [a.id, a.name]));
       // A plain cash-up counts no accounts, so show the drawer and the bank the way the close recorded them.
       const accounts = countedAccounts.length
-        ? countedAccounts.map(a => ({ name: names.get(a.accountId) ?? "Account", expected: a.expected, counted: a.counted, variance: a.variance }))
+        ? countedAccounts.map(a => ({
+            name: names.get(a.accountId) ?? "Account",
+            expected: a.expected,
+            counted: a.counted,
+            variance: a.variance,
+          }))
         : [
             { name: "Cash drawer", expected: close.closingExpected, counted: close.closingCounted, variance: close.variance },
             { name: "Bank", expected: close.bankExpected, counted: close.bankCounted, variance: close.bankVariance },
@@ -70,7 +78,8 @@ export class CloseSummaryMailer {
       });
       const results = await Promise.allSettled(owners.rows.map(o => this.emailService.send({ ...mail, to: o.email })));
       results.forEach((r, i) => {
-        if (r.status === "rejected") this.logger.error(`Day-close summary to owner ${owners.rows[i].id} failed: ${(r.reason as Error).message}`);
+        if (r.status === "rejected")
+          this.logger.error(`Day-close summary to owner ${owners.rows[i].id} failed: ${(r.reason as Error).message}`);
       });
     } catch (error) {
       this.logger.error(`Day-close summary for branch ${close.branchId} not sent: ${(error as Error).message}`);
@@ -84,12 +93,16 @@ export class CloseSummaryMailer {
       const range = { from: since, to: close.closedAt };
       const week = 7 * 24 * 60 * 60 * 1000;
       const lastWeek = { from: new Date(since.getTime() - week), to: new Date(close.closedAt.getTime() - week) };
-      const [now, before, dishes, mix, hours] = await Promise.all([
+      const [now, before, dishes, mix, hours, upsell] = await Promise.all([
         this.analyticsRepository.fetchOrderSummary(scope, range),
         this.analyticsRepository.fetchOrderSummary(scope, lastWeek),
         this.analyticsRepository.fetchTopSellingDishes(scope, range),
         this.analyticsRepository.fetchOrderTypeTotals(scope, range),
         this.analyticsRepository.fetchWeekdayHourOrders(scope, range, timeZone),
+        // Its own failure must not take the other figures with it.
+        this.analyticsRepository
+          .fetchUpsellTotals(scope, range)
+          .catch(() => null),
       ]);
       return {
         orders: now.completed,
@@ -100,6 +113,7 @@ export class CloseSummaryMailer {
         valueChange: percentChange(now.grossRevenue, before.grossRevenue),
         topDishes: dishes.slice(0, 3).map(d => ({ name: d.dishName, units: d.orderCount, revenue: d.totalAmount })),
         mix: orderMix(mix),
+        upsell: upsell && upsell.items > 0 ? upsell : null,
         busiestHour: busiestHour(hours),
       };
     } catch (error) {

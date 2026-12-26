@@ -104,7 +104,10 @@ describe("RecordSettlementUsecase", () => {
 
       await usecase.execute({ ...dto, direction: "COLLECT", amount: 30000 }, authUser);
 
-      expect(repo.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ direction: "COLLECT", amount: 30000 }), expect.anything());
+      expect(repo.createSettlement).toHaveBeenCalledWith(
+        expect.objectContaining({ direction: "COLLECT", amount: 30000 }),
+        expect.anything()
+      );
       expect(ledger.createExpense).not.toHaveBeenCalled();
     });
 
@@ -119,7 +122,9 @@ describe("RecordSettlementUsecase", () => {
 
     it("should refuse cash received by bank, since the sale already put it in the drawer", async () => {
       const { usecase } = build({ sumAccount: jest.fn().mockResolvedValue(held) });
-      await expect(usecase.execute({ ...dto, direction: "COLLECT", amount: 1000, method: "BANK" }, authUser)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(usecase.execute({ ...dto, direction: "COLLECT", amount: 1000, method: "BANK" }, authUser)).rejects.toBeInstanceOf(
+        BadRequestException
+      );
     });
 
     it("should refuse to receive more cash than the courier holds", async () => {

@@ -161,9 +161,7 @@ export class AddOrderItemUsecase {
         const updated = await this.orderRepository.syncItems(
           order.id,
           {
-            create: mergeable
-              ? []
-              : [{ ...line, quantity }],
+            create: mergeable ? [] : [{ ...line, quantity }],
             updateQuantity: mergeable ? [{ id: mergeable.id, quantity: mergeable.quantity + quantity }] : [],
             deleteIds: [],
           },
@@ -198,72 +196,74 @@ export class AddOrderItemUsecase {
 
   /** Re-resolves dish, variant, add-ons and price server-side — shared by the table path and the pickup/delivery path. */
   private async buildLine(dto: AddOrderItemInput, branchId: string, authEntity: AuthEntity, tx: PrismaTransaction) {
-      const dish = await this.dishRepository.findById(dto.dishId, { tx });
-      // A dish belongs to one branch's menu; the table's branch decides which menu it must come from.
-      if (!dish || dish.branchId !== branchId) {
-        throw new NotFoundException({ ...ORDER_ERROR_MESSAGES.DISH_NOT_FOUND, detail: { dishId: dto.dishId } });
+    const dish = await this.dishRepository.findById(dto.dishId, { tx });
+    // A dish belongs to one branch's menu; the table's branch decides which menu it must come from.
+    if (!dish || dish.branchId !== branchId) {
+      throw new NotFoundException({ ...ORDER_ERROR_MESSAGES.DISH_NOT_FOUND, detail: { dishId: dto.dishId } });
+    }
+
+    // §36 — never trust a client-sent price/name for the variant either; it's re-resolved
+    // against this dish's own non-archived variants, same rule as dishes and add-ons.
+    const dishVariants = await this.dishVariantRepository.findByDishId(dish.id, { isArchived: false, tx });
+    let variant: IDishVariant | undefined;
+    if (dto.variantId) {
+      variant = dishVariants.find(candidate => candidate.id === dto.variantId && candidate.isAvailable);
+      if (!variant) {
+        throw new BadRequestException({
+          ...ORDER_ERROR_MESSAGES.VARIANT_UNAVAILABLE,
+          detail: { variantId: dto.variantId, dishId: dish.id },
+        });
       }
+    } else if (dishVariants.length > 0) {
+      throw new BadRequestException({ ...ORDER_ERROR_MESSAGES.VARIANT_REQUIRED, detail: { dishId: dish.id } });
+    }
 
-      // §36 — never trust a client-sent price/name for the variant either; it's re-resolved
-      // against this dish's own non-archived variants, same rule as dishes and add-ons.
-      const dishVariants = await this.dishVariantRepository.findByDishId(dish.id, { isArchived: false, tx });
-      let variant: IDishVariant | undefined;
-      if (dto.variantId) {
-        variant = dishVariants.find(candidate => candidate.id === dto.variantId && candidate.isAvailable);
-        if (!variant) {
-          throw new BadRequestException({
-            ...ORDER_ERROR_MESSAGES.VARIANT_UNAVAILABLE,
-            detail: { variantId: dto.variantId, dishId: dish.id },
-          });
-        }
-      } else if (dishVariants.length > 0) {
-        throw new BadRequestException({ ...ORDER_ERROR_MESSAGES.VARIANT_REQUIRED, detail: { dishId: dish.id } });
+    // §36 — every add-on is re-resolved against this dish's own linked add-ons, never
+    // trusted from the client; restaurant scoping is inherited transitively through the
+    // dish-add-on link.
+    const linkedAddOns = dto.addOnIds.length ? await this.addOnRepository.findLinkedToDish(dish.id, { tx }) : [];
+    const selectedAddOns = dto.addOnIds.map(id => {
+      const addOn = linkedAddOns.find(candidate => candidate.id === id);
+      if (!addOn || addOn.isArchived || !addOn.isAvailable) {
+        throw new BadRequestException({ ...ORDER_ERROR_MESSAGES.ADD_ON_UNAVAILABLE, detail: { addOnId: id, dishId: dish.id } });
       }
+      return addOn;
+    });
+    const addOnsPrice = selectedAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
+    const addOnSnapshots: IOrderItemAddOn[] = selectedAddOns.map(addOn => ({
+      addOnId: addOn.id,
+      nameSnapshot: addOn.name,
+      priceSnapshot: addOn.price,
+    }));
+    const variantId = variant?.id ?? null;
+    const variantNameSnapshot = variant?.name ?? null;
+    const variantPriceSnapshot = variant?.price ?? null;
 
-      // §36 — every add-on is re-resolved against this dish's own linked add-ons, never
-      // trusted from the client; restaurant scoping is inherited transitively through the
-      // dish-add-on link.
-      const linkedAddOns = dto.addOnIds.length ? await this.addOnRepository.findLinkedToDish(dish.id, { tx }) : [];
-      const selectedAddOns = dto.addOnIds.map(id => {
-        const addOn = linkedAddOns.find(candidate => candidate.id === id);
-        if (!addOn || addOn.isArchived || !addOn.isAvailable) {
-          throw new BadRequestException({ ...ORDER_ERROR_MESSAGES.ADD_ON_UNAVAILABLE, detail: { addOnId: id, dishId: dish.id } });
-        }
-        return addOn;
-      });
-      const addOnsPrice = selectedAddOns.reduce((sum, addOn) => sum + addOn.price, 0);
-      const addOnSnapshots: IOrderItemAddOn[] = selectedAddOns.map(addOn => ({
-        addOnId: addOn.id,
-        nameSnapshot: addOn.name,
-        priceSnapshot: addOn.price,
-      }));
-      const variantId = variant?.id ?? null;
-      const variantNameSnapshot = variant?.name ?? null;
-      const variantPriceSnapshot = variant?.price ?? null;
+    const parts = dish.kind === DishKind.COMBO ? (await this.dishRepository.findComponents([dish.id], { tx })).get(dish.id) : undefined;
+    const comboSnapshot = comboLineSnapshot(dish, parts, dto.comboChoices);
 
-      const parts = dish.kind === DishKind.COMBO ? (await this.dishRepository.findComponents([dish.id], { tx })).get(dish.id) : undefined;
-      const comboSnapshot = comboLineSnapshot(dish, parts, dto.comboChoices);
+    const restaurant = await this.restaurantRepository.findByIdForBranch(authEntity.restaurantId, branchId, { tx });
+    if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
+    // A scheduled offer discounts the base (dish or variant) price; add-ons stack on top, undiscounted.
+    const priceOf = await this.dishOffers.pricer(branchId, { tx });
+    const unitPrice = priceOf(variant ? variant.price : dish.price, dish).price + addOnsPrice;
 
-      const restaurant = await this.restaurantRepository.findByIdForBranch(authEntity.restaurantId, branchId, { tx });
-      if (!restaurant) throw new NotFoundException(RESTAURANT_ERROR_MESSAGES.NOT_FOUND);
-      // A scheduled offer discounts the base (dish or variant) price; add-ons stack on top, undiscounted.
-      const priceOf = await this.dishOffers.pricer(branchId, { tx });
-      const unitPrice = priceOf(variant ? variant.price : dish.price, dish).price + addOnsPrice;
-
-      const line = {
-        dishId: dish.id,
-        dishNameSnapshot: dish.name,
-        imageUrlSnapshot: dish.imageUrl,
-        unitPrice,
-        quantity: 1,
-        notes: dto.note ?? "",
-        variantId,
-        variantNameSnapshot,
-        variantPriceSnapshot,
-        addOns: addOnSnapshots,
-        comboSnapshot,
-      };
-      return { dish, line, unitPrice, restaurant, variantId, comboSnapshot };
+    const line = {
+      dishId: dish.id,
+      dishNameSnapshot: dish.name,
+      imageUrlSnapshot: dish.imageUrl,
+      unitPrice,
+      quantity: 1,
+      notes: dto.note ?? "",
+      variantId,
+      variantNameSnapshot,
+      variantPriceSnapshot,
+      addOns: addOnSnapshots,
+      comboSnapshot,
+      ...(dto.upsellSource ? { upsellSource: dto.upsellSource } : {}),
+      addedByMemberId: authEntity.memberId,
+    };
+    return { dish, line, unitPrice, restaurant, variantId, comboSnapshot };
   }
 
   /**

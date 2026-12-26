@@ -63,7 +63,12 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return branch?.createdAt ?? new Date();
   }
 
-  async periodActivity(scope: ILedgerScope, since: Date | null, until: Date, options?: { tx?: PrismaTransaction }): Promise<IPeriodActivity> {
+  async periodActivity(
+    scope: ILedgerScope,
+    since: Date | null,
+    until: Date,
+    options?: { tx?: PrismaTransaction }
+  ): Promise<IPeriodActivity> {
     const prisma = options?.tx ?? this.prisma;
     const createdAt = { ...(since && { gt: since }), lte: until };
 
@@ -86,7 +91,13 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return accountActivity(
       accounts,
       sales.map(r => ({ accountId: r.accountId, method: r.method, amount: r._sum.amount ?? 0 })),
-      expenses.map(r => ({ accountId: r.accountId, toAccountId: r.toAccountId, method: r.method, kind: r.kind, amount: r._sum.amount ?? 0 }))
+      expenses.map(r => ({
+        accountId: r.accountId,
+        toAccountId: r.toAccountId,
+        method: r.method,
+        kind: r.kind,
+        amount: r._sum.amount ?? 0,
+      }))
     );
   }
 
@@ -108,7 +119,12 @@ class LedgerRepositoryImpl implements LedgerRepository {
   }
 
   // ponytail: one query per account per call; fine for the handful of accounts a branch runs. Batch if a branch grows past ~10.
-  async findAccountBaseline(scope: ILedgerScope, accountId: string, at: Date, options?: { tx?: PrismaTransaction }): Promise<IAccountBaseline | null> {
+  async findAccountBaseline(
+    scope: ILedgerScope,
+    accountId: string,
+    at: Date,
+    options?: { tx?: PrismaTransaction }
+  ): Promise<IAccountBaseline | null> {
     const prisma = options?.tx ?? this.prisma;
     const row = await prisma.cashCloseAccount.findFirst({
       where: { accountId, cashClose: { restaurantId: scope.restaurantId, branchId: scope.branchId, closedAt: { lte: at } } },
@@ -159,7 +175,10 @@ class LedgerRepositoryImpl implements LedgerRepository {
     return this.prisma.expense.findMany({ where: { ...scope, ...((since || until) && { createdAt }) }, orderBy: { createdAt: "asc" } });
   }
 
-  async createClose(data: ICashCloseCreate, options?: { tx?: PrismaTransaction; accounts?: ICashCloseAccountCreate[] }): Promise<ICashClose> {
+  async createClose(
+    data: ICashCloseCreate,
+    options?: { tx?: PrismaTransaction; accounts?: ICashCloseAccountCreate[] }
+  ): Promise<ICashClose> {
     const prisma = options?.tx ?? this.prisma;
     return prisma.cashClose.create({
       data: { ...data, accounts: options?.accounts?.length ? { create: options.accounts } : undefined },
@@ -184,17 +203,19 @@ class LedgerRepositoryImpl implements LedgerRepository {
               },
             })
             .then(list =>
-              list.map(({ accounts, ...close }): ICashClose => ({
-                ...close,
-                accounts: accounts.map(a => ({
-                  accountId: a.accountId,
-                  name: a.account.name,
-                  type: a.account.type,
-                  expected: a.expected,
-                  counted: a.counted,
-                  variance: a.variance,
-                })),
-              }))
+              list.map(
+                ({ accounts, ...close }): ICashClose => ({
+                  ...close,
+                  accounts: accounts.map(a => ({
+                    accountId: a.accountId,
+                    name: a.account.name,
+                    type: a.account.type,
+                    expected: a.expected,
+                    counted: a.counted,
+                    variance: a.variance,
+                  })),
+                })
+              )
             ),
       options?.returnCount === false ? Promise.resolve(-1) : this.prisma.cashClose.count({ where: scope }),
     ]);
@@ -226,14 +247,22 @@ class LedgerRepositoryImpl implements LedgerRepository {
     const ret = await tx.supplierReturn.delete({ where: { id } });
     await tx.stockLot.updateMany({ where: { id: ret.lotId }, data: { remaining: { increment: ret.quantity } } });
     await tx.stockMovement.create({
-      data: { ingredientId: ret.ingredientId, delta: ret.quantity, reason: StockMovementReason.ADJUSTMENT, note: "Return removed from the daybook" },
+      data: {
+        ingredientId: ret.ingredientId,
+        delta: ret.quantity,
+        reason: StockMovementReason.ADJUSTMENT,
+        note: "Return removed from the daybook",
+      },
     });
     await tx.ingredient.update({ where: { id: ret.ingredientId }, data: { quantity: { increment: ret.quantity } } });
   }
 
   async deleteExpense(id: string): Promise<void> {
     await this.prisma.$transaction(async tx => {
-      const { stockLotId, supplierReturnId } = await tx.expense.delete({ where: { id }, select: { stockLotId: true, supplierReturnId: true } });
+      const { stockLotId, supplierReturnId } = await tx.expense.delete({
+        where: { id },
+        select: { stockLotId: true, supplierReturnId: true },
+      });
       if (supplierReturnId) return this.undoSupplierReturn(supplierReturnId, tx);
       if (!stockLotId) return;
       // A purchase from a delivery: take that delivery's stock back out, as if it never arrived.
@@ -242,7 +271,12 @@ class LedgerRepositoryImpl implements LedgerRepository {
       if (lot.remaining < lot.quantity) throw new ConflictException(LEDGER_ERROR_MESSAGES.EXPENSE_STOCK_USED);
       await tx.stockLot.delete({ where: { id: lot.id } });
       await tx.stockMovement.create({
-        data: { ingredientId: lot.ingredientId, delta: -lot.quantity, reason: StockMovementReason.ADJUSTMENT, note: "Purchase removed from the daybook" },
+        data: {
+          ingredientId: lot.ingredientId,
+          delta: -lot.quantity,
+          reason: StockMovementReason.ADJUSTMENT,
+          note: "Purchase removed from the daybook",
+        },
       });
       await tx.ingredient.update({ where: { id: lot.ingredientId }, data: { quantity: { decrement: lot.quantity } } });
     });

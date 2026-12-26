@@ -63,7 +63,8 @@ export class SettleDeliveryOrderUsecase {
 
     const run = await this.deliveryRepository.findDeliveredAssignment(scope, orderId);
     const payFee = dto.payFee && run !== null && run.courierFee > 0;
-    if (run && dto.cashHandedOver !== undefined && dto.cashHandedOver > (run.cashCollected ?? 0)) throw new ConflictException(DELIVERY_ERROR_MESSAGES.SETTLE_TOO_MUCH_CASH);
+    if (run && dto.cashHandedOver !== undefined && dto.cashHandedOver > (run.cashCollected ?? 0))
+      throw new ConflictException(DELIVERY_ERROR_MESSAGES.SETTLE_TOO_MUCH_CASH);
     if (dto.credit && run && (run.cashCollected ?? 0) > 0) throw new ConflictException(DELIVERY_ERROR_MESSAGES.CREDIT_AFTER_CASH);
     if (payFee && !can(authEntity, "ledger:manage")) throw new ForbiddenException(DELIVERY_ERROR_MESSAGES.FEE_NEEDS_MANAGER);
 
@@ -77,7 +78,8 @@ export class SettleDeliveryOrderUsecase {
       const [locked] = await tx.$queryRaw<{ status: OrderStatus }[]>`SELECT status FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
       if (locked?.status !== OrderStatus.SETTLE) throw new ConflictException(DELIVERY_ERROR_MESSAGES.ORDER_NOT_TO_SETTLE);
       // A reopened order's discount can change its total between the read above and this lock: refuse the stale bill rather than issue it.
-      if ((await this.orderRepository.findById(order.id, { tx }))?.total !== order.total) throw new ConflictException(DELIVERY_ERROR_MESSAGES.ORDER_NOT_TO_SETTLE);
+      if ((await this.orderRepository.findById(order.id, { tx }))?.total !== order.total)
+        throw new ConflictException(DELIVERY_ERROR_MESSAGES.ORDER_NOT_TO_SETTLE);
       // The method the customer paid with at the door, when one was picked: it decides the method and the account the money lands in.
       const route = chosen
         ? await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: chosen, accountId: run?.paymentAccountId }, { tx })
@@ -93,9 +95,19 @@ export class SettleDeliveryOrderUsecase {
       const collected = dto.credit || listed ? 0 : viaCourier ? Math.min(Math.max(run?.cashCollected ?? 0, 0), order.total) : order.total;
       const tender = { method, amount: collected, paymentMethodConfigId: route?.paymentMethodConfigId, accountId: route?.accountId };
       // What the customer paid the restaurant directly, each through a method the branch has set up.
-      const direct: ITenderCreate[] = [];      for (const part of dto.tenders ?? []) {
-        const via = await this.paymentMethodResolver.resolve({ ...scope, paymentMethodConfigId: part.paymentMethodConfigId, method: part.method ?? undefined }, { tx });
-        direct.push({ amount: part.amount, method: via.method, paymentMethodConfigId: via.paymentMethodConfigId, accountId: via.accountId, reference: part.reference });
+      const direct: ITenderCreate[] = [];
+      for (const part of dto.tenders ?? []) {
+        const via = await this.paymentMethodResolver.resolve(
+          { ...scope, paymentMethodConfigId: part.paymentMethodConfigId, method: part.method ?? undefined },
+          { tx }
+        );
+        direct.push({
+          amount: part.amount,
+          method: via.method,
+          paymentMethodConfigId: via.paymentMethodConfigId,
+          accountId: via.accountId,
+          reference: part.reference,
+        });
       }
       const paid = collected + direct.reduce((sum, part) => sum + part.amount, 0);
       if (paid > order.total) throw new ConflictException(PAYMENT_ERROR_MESSAGES.TENDERS_EXCEED_TOTAL);

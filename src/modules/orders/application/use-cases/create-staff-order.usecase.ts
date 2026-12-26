@@ -69,6 +69,7 @@ export class CreateStaffOrderUsecase {
       order = await this.createOrderUsecase.execute(input, session, {
         idempotencyKey: options?.idempotencyKey,
         placedByStaff: true,
+        staffMemberId: authEntity.memberId,
         ...(dto.type === "PICKUP" && { pickup: true }),
       });
     } catch (error) {

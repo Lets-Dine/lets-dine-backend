@@ -110,19 +110,27 @@ describe("SettleDeliveryOrderUsecase", () => {
     it("should receive only the cash handed over now, leaving the rest on the courier's account", async () => {
       const { deliveryRepo, usecase } = build();
       await usecase.execute(ORDER_ID, { ...dto, payFee: false, cashHandedOver: 70000 }, authUser);
-      expect(deliveryRepo.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ direction: "COLLECT", amount: 70000 }), expect.anything());
+      expect(deliveryRepo.createSettlement).toHaveBeenCalledWith(
+        expect.objectContaining({ direction: "COLLECT", amount: 70000 }),
+        expect.anything()
+      );
     });
 
     it("should never receive more cash than the courier still holds", async () => {
       const { deliveryRepo, usecase } = build();
       deliveryRepo.sumAccount.mockResolvedValue({ cashCollected: 100000, feesEarned: 0, collected: 90000, paidOut: 0, offsets: 0 });
       await usecase.execute(ORDER_ID, { ...dto, payFee: false }, authUser);
-      expect(deliveryRepo.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ direction: "COLLECT", amount: 10000 }), expect.anything());
+      expect(deliveryRepo.createSettlement).toHaveBeenCalledWith(
+        expect.objectContaining({ direction: "COLLECT", amount: 10000 }),
+        expect.anything()
+      );
     });
 
     it("should refuse a hand-over larger than what was collected", async () => {
       const { usecase } = build();
-      await expect(usecase.execute(ORDER_ID, { ...dto, payFee: false, cashHandedOver: 100001 }, authUser)).rejects.toThrow(ConflictException);
+      await expect(usecase.execute(ORDER_ID, { ...dto, payFee: false, cashHandedOver: 100001 }, authUser)).rejects.toThrow(
+        ConflictException
+      );
     });
 
     it("should refuse credit when the courier already handed over cash", async () => {
