@@ -7,5 +7,6 @@ export const ANALYTICS_SUCCESS_MESSAGES = {
   PROFIT_LOSS_FETCHED: { key: "PROFIT_LOSS_FETCHED", message: "Profit and loss fetched successfully" },
   WAITER_LEADERBOARD_FETCHED: { key: "WAITER_LEADERBOARD_FETCHED", message: "Staff leaderboard fetched successfully" },
   ANALYTICS_REPORT_FETCHED: { key: "ANALYTICS_REPORT_FETCHED", message: "Analytics report fetched successfully" },
+  INSIGHTS_FETCHED: { key: "INSIGHTS_FETCHED", message: "Insights fetched successfully" },
   TOP_SELLING_DISHES_FETCHED: { key: "TOP_SELLING_DISHES_FETCHED", message: "Top selling dishes fetched successfully" },
 };

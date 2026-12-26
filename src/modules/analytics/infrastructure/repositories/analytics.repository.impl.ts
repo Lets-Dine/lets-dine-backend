@@ -27,6 +27,7 @@ import {
   ITableTurnover,
   IWeekdayHourCell,
 } from "../../domain/interfaces/analytics-report.interface";
+import { ILapsedRegular, IOrderTypeAttachment, ISetupFacts, ITableQrUsage } from "../../domain/interfaces/insights.interface";
 import { AnalyticsFetchOptions, AnalyticsRepository } from "../../domain/repositories/analytics.repository";
 
 const DEFAULT_DISH_LIMIT = 20;
@@ -774,6 +775,132 @@ class AnalyticsRepositoryImpl implements AnalyticsRepository {
       ratingCount: row.rating_count,
       recommendRate: row.recommend_rate,
     }));
+  }
+
+  async fetchSetupFacts(scope: IAnalyticsScope, options?: AnalyticsFetchOptions): Promise<ISetupFacts> {
+    const prisma = options?.tx ?? this.prisma;
+    const branchIds = scope.branchIds ?? null;
+
+    const [dishes, ingredients, loyalty, paymentMethodCount, restaurant] = await Promise.all([
+      prisma.$queryRaw<{ id: string; name: string; price: number; has_image: boolean; has_description: boolean; has_recipe: boolean }[]>`
+        SELECT d.id::text AS id, d.name, d.price,
+               COALESCE(btrim(d.image_url), '') <> '' AS has_image,
+               btrim(d.description) <> '' AS has_description,
+               (d.kind::text = 'COMBO' OR EXISTS (SELECT 1 FROM recipe_lines r WHERE r.dish_id = d.id)) AS has_recipe
+        FROM dishes d
+        WHERE d.restaurant_id = ${scope.restaurantId}::uuid
+          AND (${branchIds}::uuid[] IS NULL OR d.branch_id = ANY(${branchIds}::uuid[]))
+          AND NOT d.is_archived AND d.is_available
+      `,
+      prisma.$queryRaw<{ id: string; name: string }[]>`
+        SELECT i.id::text AS id, i.name
+        FROM ingredients i
+        WHERE i.restaurant_id = ${scope.restaurantId}::uuid
+          AND (${branchIds}::uuid[] IS NULL OR i.branch_id = ANY(${branchIds}::uuid[]))
+          AND NOT i.is_archived
+          AND EXISTS (SELECT 1 FROM recipe_lines r WHERE r.ingredient_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM stock_lots l WHERE l.ingredient_id = i.id AND l.cost > 0)
+      `,
+      prisma.loyaltyProgram.findUnique({ where: { restaurantId: scope.restaurantId }, select: { enabled: true } }),
+      prisma.paymentMethodConfig.count({ where: { restaurantId: scope.restaurantId, enabled: true, archivedAt: null } }),
+      prisma.restaurant.findUnique({ where: { id: scope.restaurantId }, select: { openingHours: true } }),
+    ]);
+
+    return {
+      dishes: dishes.map(row => ({
+        id: row.id,
+        name: row.name,
+        price: row.price,
+        hasImage: row.has_image,
+        hasDescription: row.has_description,
+        hasRecipe: row.has_recipe,
+      })),
+      ingredientsWithoutCost: ingredients.sort((a, b) => a.name.localeCompare(b.name)),
+      loyaltyEnabled: loyalty?.enabled ?? false,
+      paymentMethodCount,
+      // `{}` or all-empty days is the same as never having set it.
+      openingHours: (restaurant?.openingHours as Record<string, { open: string; close: string }[]> | null) ?? null,
+      openingHoursSet: Object.values((restaurant?.openingHours as Record<string, unknown> | null) ?? {}).some(
+        day => Array.isArray(day) && day.length > 0
+      ),
+    };
+  }
+
+  async fetchLapsedRegulars(
+    scope: IAnalyticsScope,
+    window: { since: Date; before: Date; minOrders: number },
+    options?: AnalyticsFetchOptions
+  ): Promise<ILapsedRegular[]> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const rows = await prisma.$queryRaw<
+      { customer_id: string; name: string; orders: number; spent: bigint; last_at: Date; total_matching: number }[]
+    >`
+      SELECT c.id::text AS customer_id, c.name, COUNT(*)::int AS orders,
+             COALESCE(SUM(o.total), 0)::bigint AS spent, MAX(o.created_at) AS last_at,
+             COUNT(*) OVER ()::int AS total_matching
+      FROM orders o
+      JOIN customers c ON c.id = o.customer_id
+      WHERE ${this.scopeSql("o", scope)}
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+      GROUP BY c.id, c.name
+      HAVING COUNT(*) >= ${window.minOrders}
+         AND MAX(o.created_at) < ${window.before} AND MAX(o.created_at) >= ${window.since}
+      ORDER BY spent DESC
+      LIMIT 100
+    `;
+
+    return rows.map(row => ({
+      customerId: row.customer_id,
+      name: row.name,
+      orders: row.orders,
+      spent: Number(row.spent),
+      lastOrderAt: row.last_at,
+      totalMatching: row.total_matching,
+    }));
+  }
+
+  async fetchOrderAttachment(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<IOrderTypeAttachment[]> {
+    const prisma = options?.tx ?? this.prisma;
+
+    const rows = await prisma.$queryRaw<{ order_type: string; orders: number; with_customer: number }[]>`
+      SELECT order_type::text AS order_type, COUNT(*)::int AS orders, COUNT(customer_id)::int AS with_customer
+      FROM orders
+      WHERE ${this.scopeSql("orders", scope)}
+        AND status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND created_at >= ${range.from} AND created_at < ${range.to}
+      GROUP BY order_type
+    `;
+
+    return rows.map(row => ({ orderType: row.order_type, orders: row.orders, withCustomer: row.with_customer }));
+  }
+
+  async fetchTableQrUsage(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<ITableQrUsage[]> {
+    const prisma = options?.tx ?? this.prisma;
+    const branchIds = scope.branchIds ?? null;
+
+    // A diner's own order has no line a staff member added; the till and a waiter's table add always leave one.
+    const rows = await prisma.$queryRaw<{ table_id: string; name: string; orders: number; qr_orders: number }[]>`
+      SELECT t.id::text AS table_id, t.name, COUNT(o.id)::int AS orders,
+             COUNT(o.id) FILTER (
+               WHERE NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.added_by_member_id IS NOT NULL)
+             )::int AS qr_orders
+      FROM dining_tables t
+      LEFT JOIN orders o ON o.table_id = t.id
+        AND o.order_type = 'DINE_IN'::"OrderType"
+        AND o.status <> ${OrderStatus.CANCELLED}::"OrderStatus"
+        AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+      WHERE t.restaurant_id = ${scope.restaurantId}::uuid
+        AND (${branchIds}::uuid[] IS NULL OR t.branch_id = ANY(${branchIds}::uuid[]))
+        AND t.is_active
+      GROUP BY t.id, t.name
+    `;
+
+    return rows.map(row => ({ tableId: row.table_id, name: row.name, orders: row.orders, qrOrders: row.qr_orders }));
   }
 
   /** `restaurant_id = … AND branch in scope` for a table aliased `alias` (a fixed literal, never input). */

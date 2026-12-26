@@ -8,13 +8,15 @@ import { applyInvoicePayment } from "../../domain/utils/invoice-payment.util";
 import { EsewaCheckoutService, IEsewaCheckout } from "../esewa-checkout.service";
 import { InvoiceSettlementService } from "../invoice-settlement.service";
 import { isRenewalDue, RenewalChargeService } from "../renewal-charge.service";
-import { ISubscriptionDetail } from "../../domain/interfaces/billing.interface";
+import { IInvoice, ISubscriptionDetail } from "../../domain/interfaces/billing.interface";
 
 export interface IRenewResult {
   /** Nothing was owed, so the period was extended without a payment. */
   settled: boolean;
   /** Set when the owner should be sent to eSewa. */
   checkout: IEsewaCheckout | null;
+  /** `manual` renewals: the open invoice to pay by QR. */
+  invoice: IInvoice | null;
 }
 
 /**
@@ -31,7 +33,7 @@ export class RenewSubscriptionUsecase {
     private readonly esewaCheckoutService: EsewaCheckoutService
   ) {}
 
-  async execute(authEntity: AuthEntity, now: Date = new Date()): Promise<IRenewResult> {
+  async execute(authEntity: AuthEntity, now: Date = new Date(), manual = false): Promise<IRenewResult> {
     const subscription = await this.subscriptionRepository.findDetailByRestaurantId(authEntity.restaurantId);
     if (!subscription) throw new NotFoundException(BILLING_ERROR_MESSAGES.SUBSCRIPTION_NOT_FOUND);
     if (subscription.status === "CANCELLED") throw new BadRequestException(BILLING_ERROR_MESSAGES.SUBSCRIPTION_CANCELLED);
@@ -44,18 +46,20 @@ export class RenewSubscriptionUsecase {
     const quoted = await this.renewalChargeService.quote(subscription, now);
     if (!open && quoted.amount === 0) {
       await this.extendWithoutCharge(subscription, quoted.period, now);
-      return { settled: true, checkout: null };
+      return { settled: true, checkout: null, invoice: null };
     }
 
     const invoice = await this.renewalChargeService.ensureOpen(subscription, now);
     if (invoice.amount === 0) {
       await this.invoiceSettlementService.settle(invoice.id, { paymentMethod: "none" }, now);
-      return { settled: true, checkout: null };
+      return { settled: true, checkout: null, invoice: null };
     }
-    if (invoice.currency !== "NPR") throw new BadRequestException(BILLING_ERROR_MESSAGES.ESEWA_NPR_ONLY);
+    if (!manual && invoice.currency !== "NPR") throw new BadRequestException(BILLING_ERROR_MESSAGES.ESEWA_NPR_ONLY);
+
+    if (manual) return { settled: false, checkout: null, invoice };
 
     const checkout = await this.esewaCheckoutService.start(invoice.id, authEntity.restaurantId, now);
-    return { settled: false, checkout };
+    return { settled: false, checkout, invoice: null };
   }
 
   private async extendWithoutCharge(

@@ -1,0 +1,9 @@
+/// Operator-wide key/value settings (not tenant-owned). Today: the eSewa payment QR restaurants scan to pay for a plan.
+model PlatformSetting {
+  key       String   @id @map("key")
+  value     String   @map("value")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+  @@schema("public")
+}

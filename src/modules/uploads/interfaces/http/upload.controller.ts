@@ -12,7 +12,7 @@ export class UploadController {
 
   @Post("/signature")
   @UseGuards(AuthGuard, AbilityGuard)
-  @CheckPolicies(checkPermissionRules([["menu:edit"], ["settings:edit"]]))
+  @CheckPolicies(checkPermissionRules([["menu:edit"], ["settings:edit"], ["billing:manage"]]))
   async createSignature(
     @Body() dto: CreateUploadSignatureDto,
     @AuthUser() authEntity: AuthEntity

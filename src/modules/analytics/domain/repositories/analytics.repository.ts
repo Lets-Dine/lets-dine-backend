@@ -26,6 +26,8 @@ import {
   ITopSellingDish,
 } from "../interfaces/analytics.interface";
 
+import { ILapsedRegular, IOrderTypeAttachment, ISetupFacts, ITableQrUsage } from "../interfaces/insights.interface";
+
 export interface AnalyticsFetchOptions {
   tx?: PrismaTransaction;
   /** How many dishes the performance table returns. */
@@ -136,4 +138,20 @@ export abstract class AnalyticsRepository {
   abstract fetchPrepTimes(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IPrepTime>;
   /** Every non-archived dish (plus archived ones that sold in the range) with its units, revenue and all-time rating. */
   abstract fetchDishSales(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<IDishSales[]>;
+  /** What the restaurant has and hasn't set up — config facts only, no sales. */
+  abstract fetchSetupFacts(scope: IAnalyticsScope, options?: AnalyticsFetchOptions): Promise<ISetupFacts>;
+  /** Customers with at least `minOrders` orders whose latest one fell in [since, before), biggest spenders first. */
+  abstract fetchLapsedRegulars(
+    scope: IAnalyticsScope,
+    window: { since: Date; before: Date; minOrders: number },
+    options?: AnalyticsFetchOptions
+  ): Promise<ILapsedRegular[]>;
+  /** Non-cancelled orders per order type, and how many have a customer attached. */
+  abstract fetchOrderAttachment(
+    scope: IAnalyticsScope,
+    range: IAnalyticsRange,
+    options?: AnalyticsFetchOptions
+  ): Promise<IOrderTypeAttachment[]>;
+  /** Every active table with its dine-in orders in the range and how many came from the diner's own QR order. */
+  abstract fetchTableQrUsage(scope: IAnalyticsScope, range: IAnalyticsRange, options?: AnalyticsFetchOptions): Promise<ITableQrUsage[]>;
 }

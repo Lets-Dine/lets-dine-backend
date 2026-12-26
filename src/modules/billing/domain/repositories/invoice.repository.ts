@@ -45,6 +45,8 @@ export abstract class InvoiceRepository {
    * Closes the invoice only if it is still open, and says whether it did. The
    * conditional write is what stops two simultaneous payments both succeeding.
    */
+  /** Stores the owner's payment screenshot on an invoice that is still open. Says whether it did. */
+  abstract attachPaymentProofIfOpen(id: string, url: string, at: Date, options?: IInvoiceOptions): Promise<boolean>;
   abstract markPaidIfOpen(id: string, payment: IInvoicePayment, options?: IInvoiceOptions): Promise<boolean>;
   /**
    * Books a paid invoice as an expense in the restaurant's default branch ledger, so the cash book

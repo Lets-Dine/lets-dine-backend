@@ -44,6 +44,8 @@ export const buildInvoice = (overrides: Partial<IInvoice> = {}): IInvoice => ({
   subscriptionId: "sub-1",
   restaurantId: "restaurant-1",
   number: "INV-20260401-ABC123",
+  paymentProofUrl: null,
+  paymentProofAt: null,
   lines: [{ description: "Growth plan — monthly", quantity: 1, unitAmount: 400000, amount: 400000 }],
   amount: 400000,
   currency: "NPR",

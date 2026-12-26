@@ -5,6 +5,7 @@ import { buildHttpResponse } from "../../../../common/utils";
 import { FetchAnalyticsReportDto } from "../../application/dto/fetch-analytics-report.dto";
 import { FetchAnalyticsDto } from "../../application/dto/fetch-analytics.dto";
 import { FetchBranchPerformanceDto } from "../../application/dto/fetch-branch-performance.dto";
+import { FetchInsightsDto } from "../../application/dto/fetch-insights.dto";
 import { FetchOrderComparisonDto } from "../../application/dto/fetch-order-comparison.dto";
 import { FetchProfitLossDto } from "../../application/dto/fetch-profit-loss.dto";
 import { FetchRevenueComparisonDto } from "../../application/dto/fetch-revenue-comparison.dto";
@@ -13,6 +14,7 @@ import { FetchTopSellingDishesDto } from "../../application/dto/fetch-top-sellin
 import { FetchAnalyticsReportUsecase } from "../../application/use-cases/fetch-analytics-report.usecase";
 import { FetchAnalyticsOverviewUsecase } from "../../application/use-cases/fetch-analytics-overview.usecase";
 import { FetchBranchPerformanceUsecase } from "../../application/use-cases/fetch-branch-performance.usecase";
+import { FetchInsightsUsecase } from "../../application/use-cases/fetch-insights.usecase";
 import { FetchOrderComparisonUsecase } from "../../application/use-cases/fetch-order-comparison.usecase";
 import { FetchProfitLossUsecase } from "../../application/use-cases/fetch-profit-loss.usecase";
 import { FetchRevenueComparisonUsecase } from "../../application/use-cases/fetch-revenue-comparison.usecase";
@@ -30,6 +32,7 @@ import {
   IRevenueTrend,
   ITopSellingDishTrend,
 } from "../../domain/interfaces/analytics.interface";
+import { IInsights } from "../../domain/interfaces/insights.interface";
 
 @Controller("restaurant/analytics")
 export class AnalyticsController {
@@ -42,7 +45,8 @@ export class AnalyticsController {
     private readonly fetchTopSellingDishesUsecase: FetchTopSellingDishesUsecase,
     private readonly fetchBranchPerformanceUsecase: FetchBranchPerformanceUsecase,
     private readonly fetchProfitLossUsecase: FetchProfitLossUsecase,
-    private readonly fetchWaiterLeaderboardUsecase: FetchWaiterLeaderboardUsecase
+    private readonly fetchWaiterLeaderboardUsecase: FetchWaiterLeaderboardUsecase,
+    private readonly fetchInsightsUsecase: FetchInsightsUsecase
   ) {}
 
   @Get()
@@ -51,6 +55,14 @@ export class AnalyticsController {
   async fetchOverview(@Query() query: FetchAnalyticsDto, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IAnalyticsOverview>> {
     const overview = await this.fetchAnalyticsOverviewUsecase.execute(query, authEntity);
     return buildHttpResponse(overview, ANALYTICS_SUCCESS_MESSAGES.ANALYTICS_FETCHED);
+  }
+
+  @Get("insights")
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["analytics:view"]]))
+  async fetchInsights(@Query() query: FetchInsightsDto, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IInsights>> {
+    const insights = await this.fetchInsightsUsecase.execute(query, authEntity);
+    return buildHttpResponse(insights, ANALYTICS_SUCCESS_MESSAGES.INSIGHTS_FETCHED);
   }
 
   @Get("report")

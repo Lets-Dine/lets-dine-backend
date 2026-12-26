@@ -92,7 +92,7 @@ describe("RenewSubscriptionUsecase", () => {
 
     const result = await usecase.execute(auth, NOW);
 
-    expect(result).toEqual({ settled: true, checkout: null });
+    expect(result).toEqual({ settled: true, checkout: null, invoice: null });
     expect(charges.ensureOpen).not.toHaveBeenCalled();
     expect(subscriptionRepository.update).toHaveBeenCalled();
     expect(settlement.settle).not.toHaveBeenCalled();

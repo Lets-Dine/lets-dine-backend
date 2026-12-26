@@ -54,6 +54,15 @@ class InvoiceRepositoryImpl implements InvoiceRepository {
     return { rows: rows.map(toInvoice), count };
   }
 
+  async attachPaymentProofIfOpen(id: string, url: string, at: Date, options?: IInvoiceOptions): Promise<boolean> {
+    const prisma = options?.tx ?? this.prisma;
+    const { count } = await prisma.invoice.updateMany({
+      where: { id, status: "OPEN" },
+      data: { paymentProofUrl: url, paymentProofAt: at },
+    });
+    return count === 1;
+  }
+
   async markPaidIfOpen(id: string, payment: IInvoicePayment, options?: IInvoiceOptions): Promise<boolean> {
     const prisma = options?.tx ?? this.prisma;
     const { count } = await prisma.invoice.updateMany({ where: { id, status: "OPEN" }, data: { ...payment, status: "PAID" } });

@@ -23,6 +23,9 @@ import { FetchReferralsUsecase } from "./application/use-cases/fetch-referrals.u
 import { FetchSubscriptionUsecase } from "./application/use-cases/fetch-subscription.usecase";
 import { FetchUsageUsecase } from "./application/use-cases/fetch-usage.usecase";
 import { RecordRenewalPaymentUsecase } from "./application/use-cases/record-renewal-payment.usecase";
+import { UploadsModule } from "../uploads/uploads.module";
+import { PaymentQrService } from "./application/payment-qr.service";
+import { SubmitPaymentProofUsecase } from "./application/use-cases/submit-payment-proof.usecase";
 import { RenewSubscriptionUsecase } from "./application/use-cases/renew-subscription.usecase";
 import { RollComplimentaryPeriodsUsecase } from "./application/use-cases/roll-complimentary-periods.usecase";
 import { MarkInvoicePaidUsecase } from "./application/use-cases/mark-invoice-paid.usecase";
@@ -56,6 +59,7 @@ import { PlatformBillingController } from "./interfaces/http/platform-billing.co
  */
 @Global()
 @Module({
+  imports: [UploadsModule],
   controllers: [BillingController, PublicPlansController, PlatformBillingController],
   providers: [
     EntitlementService,
@@ -64,6 +68,7 @@ import { PlatformBillingController } from "./interfaces/http/platform-billing.co
     ReferralRewardService,
     RenewalChargeService,
     EsewaCheckoutService,
+    PaymentQrService,
     { provide: StaffAccessPolicy, useClass: SubscriptionStaffAccessPolicy },
     SubscriptionActiveGuard,
     FetchSubscriptionUsecase,
@@ -80,6 +85,7 @@ import { PlatformBillingController } from "./interfaces/http/platform-billing.co
     FetchPlatformInvoicesUsecase,
     RollComplimentaryPeriodsUsecase,
     RenewSubscriptionUsecase,
+    SubmitPaymentProofUsecase,
     RecordRenewalPaymentUsecase,
     MarkInvoicePaidUsecase,
     RunLifecycleUsecase,

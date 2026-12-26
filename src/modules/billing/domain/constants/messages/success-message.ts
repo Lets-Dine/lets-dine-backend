@@ -19,6 +19,12 @@ export const BILLING_SUCCESS_MESSAGES = {
   RENEWAL_RECORDED: { key: "RENEWAL_RECORDED", message: "Renewal recorded" },
   RENEWAL_STARTED: { key: "RENEWAL_STARTED", message: "Renewal ready" },
   INVOICE_PAID: { key: "INVOICE_PAID", message: "Invoice marked as paid" },
+  PAYMENT_QR_FETCHED: { key: "PAYMENT_QR_FETCHED", message: "Payment QR fetched" },
+  PAYMENT_QR_SAVED: { key: "PAYMENT_QR_SAVED", message: "Payment QR saved" },
+  PAYMENT_PROOF_SUBMITTED: {
+    key: "PAYMENT_PROOF_SUBMITTED",
+    message: "Payment screenshot received. We will confirm your payment shortly.",
+  },
   ESEWA_STARTED: { key: "ESEWA_STARTED", message: "eSewa checkout ready" },
   LIFECYCLE_RUN: { key: "BILLING_LIFECYCLE_RUN", message: "Subscription lifecycle processed" },
 };

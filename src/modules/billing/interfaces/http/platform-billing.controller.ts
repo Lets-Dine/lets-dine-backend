@@ -3,6 +3,12 @@ import { PlatformGuard } from "../../../../common/auth";
 import { IHttpResponse, PaginatedResponse } from "../../../../common/interfaces";
 import { ParseUuidPipe } from "../../../../common/pipes";
 import { buildHttpResponse } from "../../../../common/utils";
+import { PaymentQrDto } from "../../application/dto/payment-proof.dto";
+import { PaymentQrService } from "../../application/payment-qr.service";
+import {
+  CreateUploadSignatureUsecase,
+  type IUploadSignature,
+} from "../../../uploads/application/use-cases/create-upload-signature.usecase";
 import { FetchPlatformTenantsDto } from "../../application/dto/fetch-platform-tenants.dto";
 import { FetchPlatformTenantCountsUsecase } from "../../application/use-cases/fetch-platform-tenant-counts.usecase";
 import { FetchPlatformTenantsUsecase } from "../../application/use-cases/fetch-platform-tenants.usecase";
@@ -56,8 +62,26 @@ export class PlatformBillingController {
     private readonly fetchPlatformPlansUsecase: FetchPlatformPlansUsecase,
     private readonly updatePlatformPlansUsecase: UpdatePlatformPlansUsecase,
     private readonly fetchPlatformTenantsUsecase: FetchPlatformTenantsUsecase,
-    private readonly fetchPlatformTenantCountsUsecase: FetchPlatformTenantCountsUsecase
+    private readonly fetchPlatformTenantCountsUsecase: FetchPlatformTenantCountsUsecase,
+    private readonly paymentQrService: PaymentQrService,
+    private readonly signer: CreateUploadSignatureUsecase
   ) {}
+
+  @Get("payment-qr")
+  async paymentQr(): Promise<IHttpResponse<{ url: string | null }>> {
+    return buildHttpResponse(await this.paymentQrService.get(), BILLING_SUCCESS_MESSAGES.PAYMENT_QR_FETCHED);
+  }
+
+  @Put("payment-qr")
+  async setPaymentQr(@Body() dto: PaymentQrDto): Promise<IHttpResponse<{ url: string | null }>> {
+    return buildHttpResponse(await this.paymentQrService.set(dto.url), BILLING_SUCCESS_MESSAGES.PAYMENT_QR_SAVED);
+  }
+
+  @Post("payment-qr/signature")
+  @HttpCode(HttpStatus.CREATED)
+  async paymentQrSignature(): Promise<IHttpResponse<IUploadSignature>> {
+    return buildHttpResponse(this.signer.sign("lets-dine/platform/payment-qr"), BILLING_SUCCESS_MESSAGES.PAYMENT_QR_FETCHED);
+  }
 
   @Get("tenants")
   async fetchTenants(@Query() query: FetchPlatformTenantsDto): Promise<IHttpResponse<PaginatedResponse<ITenantListItem>>> {

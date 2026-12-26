@@ -182,6 +182,8 @@ export interface IInvoice {
   paymentMethod: string | null;
   paymentRef: string | null;
   markedPaidBy: string | null;
+  paymentProofUrl: string | null;
+  paymentProofAt: Date | null;
   createdAt: Date;
 }
 
