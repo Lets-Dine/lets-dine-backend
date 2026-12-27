@@ -5,6 +5,7 @@ import { ICashClose } from "../../domain/interfaces/ledger.interface";
 import { AnalyticsRepository } from "../../../analytics/domain/repositories/analytics.repository";
 import { InventoryRepository } from "../../../inventory/domain/repositories/inventory.repository";
 import { LedgerRepository } from "../../domain/repositories/ledger.repository";
+import { InsightsService } from "../../../analytics/application/insights.service";
 import { CloseSummaryMailer } from "../close-summary-mailer.service";
 
 function defaultAnalytics() {
@@ -16,7 +17,11 @@ function defaultAnalytics() {
     averageOrderValue: completed ? Math.round(grossRevenue / completed) : 0,
   });
   return {
-    fetchOrderSummary: jest.fn().mockResolvedValueOnce(summary(44, 5280000)).mockResolvedValueOnce(summary(40, 4800000)),
+    fetchOrderSummary: jest
+      .fn()
+      .mockResolvedValueOnce(summary(44, 5280000))
+      .mockResolvedValueOnce(summary(40, 4800000))
+      .mockResolvedValue(summary(500, 60000000)),
     fetchTopSellingDishes: jest.fn().mockResolvedValue([
       { dishName: "Buff Momo", orderCount: 31, totalAmount: 372000 },
       { dishName: "Chowmein", orderCount: 12, totalAmount: 120000 },
@@ -55,7 +60,23 @@ const close = {
 
 const SINCE = new Date("2026-12-20T12:00:00Z");
 
-function build(owners: { id?: string; email: string }[], analytics: object = defaultAnalytics()) {
+const insightsResult = {
+  setup: {
+    score: 80,
+    gaps: [{ severity: "high", message: "3 dishes have no recipe (62% of sales).", items: [{ name: "Buff Momo" }, { name: "Chowmein" }] }],
+    checks: [],
+  },
+  performance: {
+    ready: true,
+    insights: [{ severity: "medium", message: "2 dishes sold 2 or fewer times this month.", items: [{ name: "Lassi" }] }],
+  },
+};
+
+function build(
+  owners: { id?: string; email: string }[],
+  analytics: object = defaultAnalytics(),
+  insights: object = { build: jest.fn().mockResolvedValue(insightsResult) }
+) {
   const email = { send: jest.fn().mockResolvedValue(undefined) };
   const fetchAll = jest.fn().mockResolvedValue({ rows: owners, count: owners.length });
   const mailer = new CloseSummaryMailer(
@@ -76,10 +97,45 @@ function build(owners: { id?: string; email: string }[], analytics: object = def
       findExpiringLots: jest.fn().mockResolvedValue([{ name: "Cream", value: 4200 }]),
       findWaste: jest.fn().mockResolvedValue([]),
     } as unknown as InventoryRepository,
+    insights as unknown as InsightsService,
     email as unknown as EmailService
   );
-  return { mailer, email, fetchAll };
+  return { mailer, email, fetchAll, insights: insights as { build: jest.Mock } };
 }
+
+describe("CloseSummaryMailer month-end review", () => {
+  const lastDay = { ...close, closedAt: new Date("2026-12-31T12:00:00Z") } as ICashClose;
+
+  it("sends nothing extra on an ordinary day", async () => {
+    const { mailer, email, insights } = build([{ email: "a@x.com" }]);
+    await mailer.send(close, [], SINCE);
+
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(insights.build).not.toHaveBeenCalled();
+  });
+
+  it("sends the month's review as a second email to each owner on the last day of the month", async () => {
+    const { mailer, email, insights } = build([{ email: "a@x.com" }, { email: "b@x.com" }]);
+    await mailer.send(lastDay, [], SINCE);
+
+    expect(email.send).toHaveBeenCalledTimes(4);
+    const review = email.send.mock.calls.map(call => call[0]).find(mail => mail.subject.includes("in review"));
+    expect(review.subject).toBe("Momo House - December 2026 in review - setup 80% complete");
+    expect(review.text).toContain("Fix first: 3 dishes have no recipe (62% of sales).");
+    expect(review.text).toContain("Buff Momo, Chowmein");
+    expect(review.text).toContain("Orders completed - 500");
+    // Read up to the moment the branch closed, for that branch alone.
+    expect(insights.build).toHaveBeenCalledWith({ restaurantId: "r1", branchIds: ["b1"] }, "Asia/Kathmandu", lastDay.closedAt);
+  });
+
+  it("still sends the day-close email when the month's insights fail", async () => {
+    const failing = build([{ email: "a@x.com" }], defaultAnalytics(), { build: jest.fn().mockRejectedValue(new Error("boom")) });
+    await expect(failing.mailer.send(lastDay, [], SINCE)).resolves.toBeUndefined();
+
+    expect(failing.email.send).toHaveBeenCalledTimes(1);
+    expect(failing.email.send.mock.calls[0][0].subject).toContain("day closed");
+  });
+});
 
 describe("CloseSummaryMailer", () => {
   it("emails every owner the counted accounts, not the drawer and bank", async () => {

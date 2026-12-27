@@ -4,7 +4,7 @@ import { DINING_SESSION_ERROR_MESSAGES } from "../../../../dining-sessions/domai
 import { ORDER_ERROR_MESSAGES } from "../../../domain/constants";
 import { CreateStaffOrderUsecase } from "../create-staff-order.usecase";
 
-const auth = { sub: "user-1", restaurantId: "restaurant-1", branchId: "branch-1" } as AuthEntity;
+const auth = { sub: "user-1", name: "Asha", restaurantId: "restaurant-1", branchId: "branch-1" } as AuthEntity;
 const lines = [{ dishId: "00000000-0000-4000-8000-000000000001", quantity: 1, addOnIds: [] }];
 const tableSession = { id: "session-1", restaurantId: "restaurant-1", branchId: "branch-1", tableId: "table-1" };
 const placed = { id: "order-1", status: "PENDING", restaurantId: "restaurant-1", branchId: "branch-1" };
@@ -66,7 +66,7 @@ describe("CreateStaffOrderUsecase", () => {
     const order = await m.usecase.execute(tableOrder, auth, { idempotencyKey: "k1" });
 
     expect(m.startTableSessionUsecase.execute).toHaveBeenCalledWith("table-1", auth);
-    expect(m.createOrderUsecase.execute).toHaveBeenCalledWith(tableOrder, tableSession, { idempotencyKey: "k1", placedByStaff: true });
+    expect(m.createOrderUsecase.execute).toHaveBeenCalledWith(tableOrder, tableSession, { idempotencyKey: "k1", placedByStaff: true, createdBy: { userId: "user-1", name: "Asha" } });
     expect(m.updateOrderStatusUsecase.execute).toHaveBeenCalledWith("order-1", { status: "ACCEPTED" }, auth, { claimant: undefined });
     expect(order).toBe(accepted);
   });
@@ -219,6 +219,7 @@ describe("CreateStaffOrderUsecase", () => {
     expect(m.createOrderUsecase.execute).toHaveBeenCalledWith(pickup, expect.objectContaining({ id: "session-new" }), {
       idempotencyKey: undefined,
       placedByStaff: true,
+      createdBy: { userId: "user-1", name: "Asha" },
       pickup: true,
     });
     expect(m.updateOrderStatusUsecase.execute).toHaveBeenCalledWith("order-1", { status: "ACCEPTED" }, auth, { claimant: undefined });

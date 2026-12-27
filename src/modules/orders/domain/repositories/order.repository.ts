@@ -44,6 +44,9 @@ export interface IOrderCreate {
   deliveryNote?: string | null;
   floorVisitorName?: string | null;
   idempotencyKey?: string | null;
+  /** The staff user who placed it, and their name at the time; both null for a diner's own order. */
+  createdBy?: string | null;
+  createdByName?: string | null;
   items: IOrderItemCreate[];
 }
 

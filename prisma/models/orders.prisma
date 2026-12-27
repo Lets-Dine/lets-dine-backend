@@ -59,6 +59,8 @@ model Order {
   createdAt            DateTime    @default(now()) @map("created_at")
   updatedAt            DateTime    @updatedAt @map("updated_at")
   createdBy            String?     @map("created_by") @db.Uuid
+  /// Name of the staff member who placed it, snapshotted like the ledger's; null when a diner placed it (or from before this was kept).
+  createdByName        String?     @map("created_by_name")
   updatedBy            String?     @map("updated_by") @db.Uuid
 
   restaurant          Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)

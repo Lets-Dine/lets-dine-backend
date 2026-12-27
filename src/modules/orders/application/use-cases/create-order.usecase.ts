@@ -55,7 +55,7 @@ export class CreateOrderUsecase {
   async execute(
     dto: CreateOrderInput,
     session: IDiningSession,
-    options?: { idempotencyKey?: string; placedByStaff?: boolean; pickup?: boolean; staffMemberId?: string }
+    options?: { idempotencyKey?: string; placedByStaff?: boolean; pickup?: boolean; staffMemberId?: string; createdBy?: { userId: string; name: string } }
   ): Promise<IOrderWithItems> {
     if (options?.idempotencyKey) {
       const alreadyPlaced = await this.orderRepository.findByIdempotencyKey(options.idempotencyKey);
@@ -124,6 +124,8 @@ export class CreateOrderUsecase {
           floorVisitorName: session.floorId ? dto.floorVisitorName?.trim() || session.floorVisitorName : null,
           currency: restaurant.currency,
           idempotencyKey: options?.idempotencyKey ?? null,
+          createdBy: options?.createdBy?.userId ?? null,
+          createdByName: options?.createdBy?.name ?? null,
           items: options?.staffMemberId ? items.map(item => ({ ...item, addedByMemberId: options.staffMemberId })) : items,
           ...totals,
           ...(delivery ?? {}),

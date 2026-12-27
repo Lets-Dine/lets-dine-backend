@@ -70,6 +70,7 @@ export class CreateStaffOrderUsecase {
         idempotencyKey: options?.idempotencyKey,
         placedByStaff: true,
         staffMemberId: authEntity.memberId,
+        createdBy: { userId: authEntity.sub, name: authEntity.name },
         ...(dto.type === "PICKUP" && { pickup: true }),
       });
     } catch (error) {

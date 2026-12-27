@@ -2,6 +2,10 @@ import { Injectable, Logger } from "@nestjs/common";
 import { StaffRole } from "@prisma/client";
 import { EmailService } from "../../../common/email";
 import { dayCloseEmail, IDayStats, IStockWatch } from "../../../common/email/templates/day-close.email";
+import { IMonthEndFinding, monthEndEmail } from "../../../common/email/templates/month-end.email";
+import { InsightsService } from "../../analytics/application/insights.service";
+import { IInsight } from "../../analytics/domain/interfaces/insights.interface";
+import { isLastDayOfMonth, resolveComparisonRanges } from "../../analytics/domain/utils/resolve-comparison-range.util";
 import { AnalyticsRepository } from "../../analytics/domain/repositories/analytics.repository";
 import { InventoryRepository } from "../../inventory/domain/repositories/inventory.repository";
 import { summarizeWaste } from "../../inventory/domain/utils/waste.util";
@@ -22,6 +26,7 @@ export class CloseSummaryMailer {
     private readonly memberRepository: RestaurantMemberRepository,
     private readonly analyticsRepository: AnalyticsRepository,
     private readonly inventoryRepository: InventoryRepository,
+    private readonly insightsService: InsightsService,
     private readonly emailService: EmailService
   ) {}
 
@@ -81,8 +86,71 @@ export class CloseSummaryMailer {
         if (r.status === "rejected")
           this.logger.error(`Day-close summary to owner ${owners.rows[i].id} failed: ${(r.reason as Error).message}`);
       });
+
+      // The last day of the month also brings the month's review, as its own email.
+      if (isLastDayOfMonth(close.closedAt, branch.timezone)) {
+        await this.sendMonthEnd(close, restaurant, branch, owners.rows);
+      }
     } catch (error) {
       this.logger.error(`Day-close summary for branch ${close.branchId} not sent: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * The month's insights for the branch that closed, to the same owners. Its own failure is logged and swallowed:
+   * the day-close email has already gone, and a month-end problem must not look like a failed close.
+   * ponytail: sent on the close that lands on the month's last day, so a branch that skips that day's close gets none, and a second close that day sends it twice.
+   */
+  private async sendMonthEnd(
+    close: ICashClose,
+    restaurant: { name: string; logoUrl?: string | null; currency: string },
+    branch: { name: string; timezone: string },
+    owners: { id: string; email: string }[]
+  ): Promise<void> {
+    try {
+      const scope = { restaurantId: close.restaurantId, branchIds: [close.branchId] };
+      const [insights, month] = await Promise.all([
+        this.insightsService.build(scope, branch.timezone, close.closedAt),
+        this.collectMonthFigures(scope, branch.timezone, close.closedAt),
+      ]);
+      const mail = monthEndEmail({
+        restaurantName: restaurant.name,
+        restaurantLogoUrl: restaurant.logoUrl,
+        branchName: branch.name,
+        monthLabel: new Intl.DateTimeFormat("en-GB", { timeZone: branch.timezone, month: "long", year: "numeric" }).format(close.closedAt),
+        currency: restaurant.currency,
+        month,
+        setupScore: insights.setup.score,
+        gaps: insights.setup.gaps.map(toFinding),
+        signals: insights.performance.insights.map(toFinding),
+        demandReady: insights.performance.ready,
+      });
+      const results = await Promise.allSettled(owners.map(o => this.emailService.send({ ...mail, to: o.email })));
+      results.forEach((r, i) => {
+        if (r.status === "rejected") this.logger.error(`Month-end summary to owner ${owners[i].id} failed: ${(r.reason as Error).message}`);
+      });
+    } catch (error) {
+      this.logger.error(`Month-end summary for branch ${close.branchId} not sent: ${(error as Error).message}`);
+    }
+  }
+
+  /** Completed orders and their value for the month against the month before. Any failure drops the section, never the email. */
+  private async collectMonthFigures(scope: { restaurantId: string; branchIds: string[] }, timeZone: string, now: Date) {
+    try {
+      const { current, previous } = resolveComparisonRanges("month", timeZone, now);
+      const [thisMonth, lastMonth] = await Promise.all([
+        this.analyticsRepository.fetchOrderSummary(scope, current),
+        this.analyticsRepository.fetchOrderSummary(scope, previous),
+      ]);
+      return {
+        orders: thisMonth.completed,
+        revenue: thisMonth.grossRevenue,
+        ordersChange: percentChange(thisMonth.completed, lastMonth.completed),
+        revenueChange: percentChange(thisMonth.grossRevenue, lastMonth.grossRevenue),
+      };
+    } catch (error) {
+      this.logger.warn(`Month figures for branch ${scope.branchIds[0]} left out of the month-end summary: ${(error as Error).message}`);
+      return undefined;
     }
   }
 
@@ -138,4 +206,16 @@ export class CloseSummaryMailer {
       return null;
     }
   }
+}
+
+const FINDING_NAMES = 5;
+
+/** An insight trimmed for an email: its message and the first few things it is about. */
+function toFinding(insight: IInsight): IMonthEndFinding {
+  return {
+    severity: insight.severity,
+    message: insight.message,
+    names: insight.items.slice(0, FINDING_NAMES).map(item => item.name),
+    more: Math.max(0, insight.items.length - FINDING_NAMES),
+  };
 }

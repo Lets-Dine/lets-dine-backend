@@ -3,6 +3,7 @@ import { buildAuthEntity } from "../../../../../common/testing";
 import { RestaurantRepository } from "../../../../restaurants/domain/repositories/restaurant.repository";
 import { ISetupDish, ISetupFacts } from "../../../domain/interfaces/insights.interface";
 import { AnalyticsRepository } from "../../../domain/repositories/analytics.repository";
+import { InsightsService } from "../../insights.service";
 import { FetchInsightsUsecase } from "../fetch-insights.usecase";
 
 const authUser = buildAuthEntity();
@@ -45,6 +46,7 @@ describe("FetchInsightsUsecase", () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FetchInsightsUsecase,
+        InsightsService,
         {
           provide: AnalyticsRepository,
           useValue: {

@@ -3,6 +3,7 @@ import { RestaurantsModule } from "../restaurants/restaurants.module";
 import { FetchAnalyticsReportUsecase } from "./application/use-cases/fetch-analytics-report.usecase";
 import { FetchAnalyticsOverviewUsecase } from "./application/use-cases/fetch-analytics-overview.usecase";
 import { FetchBranchPerformanceUsecase } from "./application/use-cases/fetch-branch-performance.usecase";
+import { InsightsService } from "./application/insights.service";
 import { FetchInsightsUsecase } from "./application/use-cases/fetch-insights.usecase";
 import { FetchOrderComparisonUsecase } from "./application/use-cases/fetch-order-comparison.usecase";
 import { FetchProfitLossUsecase } from "./application/use-cases/fetch-profit-loss.usecase";
@@ -29,9 +30,10 @@ import { BillingModule } from "../billing/billing.module";
     FetchWaiterLeaderboardUsecase,
     FetchBranchPerformanceUsecase,
     FetchInsightsUsecase,
+    InsightsService,
     AnalyticsRepositoryImpl,
     { provide: AnalyticsRepository, useExisting: AnalyticsRepositoryImpl },
   ],
-  exports: [{ provide: AnalyticsRepository, useExisting: AnalyticsRepositoryImpl }],
+  exports: [InsightsService, { provide: AnalyticsRepository, useExisting: AnalyticsRepositoryImpl }],
 })
 export class AnalyticsModule {}

@@ -82,6 +82,8 @@ export interface IOrder {
   completedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** Who placed it: the staff member's name at the time, or null when a diner placed it from their phone. */
+  createdByName: string | null;
 }
 
 /**

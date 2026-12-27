@@ -173,6 +173,7 @@ class OrderRepositoryImpl implements OrderRepository {
         o.completed_at    AS "completedAt",
         o.created_at      AS "createdAt",
         o.updated_at      AS "updatedAt",
+        o.created_by_name AS "createdByName",
         t.name            AS "tableName",
         f.name            AS "floorName",
         c.name            AS "customerName",

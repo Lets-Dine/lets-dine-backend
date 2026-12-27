@@ -15,6 +15,10 @@ export const createExpenseSchema = z
     /** DEPOSIT / WITHDRAWAL only: the account the money arrived in. Send with `accountId`, or neither. */
     toAccountId: z.string().uuid().optional(),
   })
+  .refine(d => d.kind !== ExpenseKind.EXPENSE || d.category.toLowerCase() !== "stock", {
+    path: ["category"],
+    message: "Stock purchases are recorded from inventory (Buy stock). For a one-off purchase, use another category such as Supplies.",
+  })
   .refine(d => !d.transactionDate || new Date(d.transactionDate).getTime() <= Date.now() + 60_000, {
     path: ["transactionDate"],
     message: "Transaction date cannot be in the future",

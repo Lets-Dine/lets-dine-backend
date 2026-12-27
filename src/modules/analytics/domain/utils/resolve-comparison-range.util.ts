@@ -54,6 +54,12 @@ function zonedMidnight(date: string, timeZone: string): Date {
   return new Date(Date.UTC(year, month - 1, day) - offset);
 }
 
+/** Whether `instant` falls on the last calendar day of its month in `timeZone`. */
+export function isLastDayOfMonth(instant: Date, timeZone: string): boolean {
+  const { year, month, day } = zonedDateParts(instant, timeZone);
+  return day === new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
 export function comparisonPercentageDiff(current: number, previous: number): number {
   if (previous === 0) return current === 0 ? 0 : 100;
   return Number((((current - previous) / previous) * 100).toFixed(2));
