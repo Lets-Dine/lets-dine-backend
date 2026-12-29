@@ -30,6 +30,7 @@ class AuditLogRepositoryImpl implements AuditLogRepository {
       branchId: query.branchId,
       ...(query.action && { action: query.action }),
       ...(query.actorId && { actorId: query.actorId }),
+      ...(query.subjects && { subject: { in: query.subjects } }),
       ...((query.from || query.to) && {
         createdAt: { ...(query.from && { gte: query.from }), ...(query.to && { lte: query.to }) },
       }),

@@ -28,6 +28,7 @@ function buildMember(overrides: Partial<IStaffMember> = {}): IStaffMember {
     phone: null,
     avatarUrl: null,
     hasApprovalPin: false,
+    lastSignInAt: null,
     branchIds: ["branch-a"],
     customRoleId: null,
     customRoleName: null,

@@ -49,6 +49,7 @@ describe("FetchAuthProfileUsecase", () => {
           phone: null,
           avatarUrl: null,
           hasApprovalPin: false,
+          lastSignInAt: null,
           branchIds: [],
           customRoleId: null,
           customRoleName: null,

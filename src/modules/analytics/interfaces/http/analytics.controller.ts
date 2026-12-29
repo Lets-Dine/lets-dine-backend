@@ -10,6 +10,7 @@ import { FetchOrderComparisonDto } from "../../application/dto/fetch-order-compa
 import { FetchProfitLossDto } from "../../application/dto/fetch-profit-loss.dto";
 import { FetchRevenueComparisonDto } from "../../application/dto/fetch-revenue-comparison.dto";
 import { FetchRevenueTrendDto } from "../../application/dto/fetch-revenue-trend.dto";
+import { FetchStaffBoardDto } from "../../application/dto/fetch-staff-board.dto";
 import { FetchTopSellingDishesDto } from "../../application/dto/fetch-top-selling-dishes.dto";
 import { FetchAnalyticsReportUsecase } from "../../application/use-cases/fetch-analytics-report.usecase";
 import { FetchAnalyticsOverviewUsecase } from "../../application/use-cases/fetch-analytics-overview.usecase";
@@ -19,6 +20,7 @@ import { FetchOrderComparisonUsecase } from "../../application/use-cases/fetch-o
 import { FetchProfitLossUsecase } from "../../application/use-cases/fetch-profit-loss.usecase";
 import { FetchRevenueComparisonUsecase } from "../../application/use-cases/fetch-revenue-comparison.usecase";
 import { FetchRevenueTrendUsecase } from "../../application/use-cases/fetch-revenue-trend.usecase";
+import { FetchStaffBoardUsecase } from "../../application/use-cases/fetch-staff-board.usecase";
 import { FetchWaiterLeaderboardUsecase } from "../../application/use-cases/fetch-waiter-leaderboard.usecase";
 import { FetchTopSellingDishesUsecase } from "../../application/use-cases/fetch-top-selling-dishes.usecase";
 import { ANALYTICS_SUCCESS_MESSAGES } from "../../domain/constants";
@@ -33,6 +35,7 @@ import {
   ITopSellingDishTrend,
 } from "../../domain/interfaces/analytics.interface";
 import { IInsights } from "../../domain/interfaces/insights.interface";
+import { IStaffBoards } from "../../domain/interfaces/staff-board.interface";
 
 @Controller("restaurant/analytics")
 export class AnalyticsController {
@@ -46,6 +49,7 @@ export class AnalyticsController {
     private readonly fetchBranchPerformanceUsecase: FetchBranchPerformanceUsecase,
     private readonly fetchProfitLossUsecase: FetchProfitLossUsecase,
     private readonly fetchWaiterLeaderboardUsecase: FetchWaiterLeaderboardUsecase,
+    private readonly fetchStaffBoardUsecase: FetchStaffBoardUsecase,
     private readonly fetchInsightsUsecase: FetchInsightsUsecase
   ) {}
 
@@ -82,6 +86,14 @@ export class AnalyticsController {
   ): Promise<IHttpResponse<IWaiterPerformance[]>> {
     const rows = await this.fetchWaiterLeaderboardUsecase.execute(query, authEntity);
     return buildHttpResponse(rows, ANALYTICS_SUCCESS_MESSAGES.WAITER_LEADERBOARD_FETCHED);
+  }
+
+  /** Every signed-in staff member may see their team's board, so no analytics permission. */
+  @Get("staff-board")
+  @UseGuards(AuthGuard)
+  async fetchStaffBoard(@Query() query: FetchStaffBoardDto, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IStaffBoards>> {
+    const boards = await this.fetchStaffBoardUsecase.execute(query, authEntity);
+    return buildHttpResponse(boards, ANALYTICS_SUCCESS_MESSAGES.STAFF_BOARD_FETCHED);
   }
 
   @Get("revenue")

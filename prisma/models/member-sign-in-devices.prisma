@@ -1,0 +1,17 @@
+/// A browser or phone a staff member signed in from, one row per (member, device), its time bumped on every sign-in.
+/// Many recent devices on one non-owner login is the sign that a team is sharing it.
+model MemberSignInDevice {
+  id           String   @id @default(uuid()) @map("id") @db.Uuid
+  memberId     String   @map("member_id") @db.Uuid
+  /// Random id the client generates once and keeps (web localStorage, mobile secure storage). Not a hardware id.
+  deviceId     String   @map("device_id")
+  lastSignInAt DateTime @default(now()) @map("last_sign_in_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  member RestaurantMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, deviceId])
+  @@index([memberId, lastSignInAt])
+  @@map("member_sign_in_devices")
+  @@schema("public")
+}

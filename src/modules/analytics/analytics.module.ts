@@ -9,6 +9,7 @@ import { FetchOrderComparisonUsecase } from "./application/use-cases/fetch-order
 import { FetchProfitLossUsecase } from "./application/use-cases/fetch-profit-loss.usecase";
 import { FetchRevenueComparisonUsecase } from "./application/use-cases/fetch-revenue-comparison.usecase";
 import { FetchRevenueTrendUsecase } from "./application/use-cases/fetch-revenue-trend.usecase";
+import { FetchStaffBoardUsecase } from "./application/use-cases/fetch-staff-board.usecase";
 import { FetchWaiterLeaderboardUsecase } from "./application/use-cases/fetch-waiter-leaderboard.usecase";
 import { FetchTopSellingDishesUsecase } from "./application/use-cases/fetch-top-selling-dishes.usecase";
 import { AnalyticsRepository } from "./domain/repositories/analytics.repository";
@@ -28,6 +29,7 @@ import { BillingModule } from "../billing/billing.module";
     FetchOrderComparisonUsecase,
     FetchTopSellingDishesUsecase,
     FetchWaiterLeaderboardUsecase,
+    FetchStaffBoardUsecase,
     FetchBranchPerformanceUsecase,
     FetchInsightsUsecase,
     InsightsService,

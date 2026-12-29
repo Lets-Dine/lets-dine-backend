@@ -26,6 +26,7 @@ function buildMember(overrides: Partial<IStaffMember> = {}): IStaffMember {
     phone: null,
     avatarUrl: null,
     hasApprovalPin: false,
+    lastSignInAt: null,
     branchIds: [],
     customRoleId: null,
     customRoleName: null,
@@ -58,7 +59,10 @@ describe("SignInStaffUsecase", () => {
       providers: [
         SignInStaffUsecase,
         { provide: UserRepository, useValue: { findByEmail: jest.fn() } },
-        { provide: RestaurantMemberRepository, useValue: { findActiveByUserId: jest.fn(), touchLastSignIn: jest.fn() } },
+        {
+          provide: RestaurantMemberRepository,
+          useValue: { findActiveByUserId: jest.fn(), touchLastSignIn: jest.fn(), recordSignInDevice: jest.fn() },
+        },
         { provide: AuthTokenService, useValue: { issue: jest.fn().mockResolvedValue("signed.jwt.token") } },
         { provide: BranchScopeService, useValue: { resolve: jest.fn().mockResolvedValue(scope) } },
         { provide: StaffAccessPolicy, useValue: { assertCanAccess: jest.fn().mockResolvedValue(undefined) } },
@@ -111,6 +115,20 @@ describe("SignInStaffUsecase", () => {
       // Assert
       expect(restaurantMemberRepository.touchLastSignIn).toHaveBeenCalledWith("member-1", expect.any(Date));
       expect(result.accessToken).toBe("signed.jwt.token");
+    });
+
+    it("should record the device a client sends, and skip it for a client that sends none", async () => {
+      // Arrange
+      userRepository.findByEmail.mockResolvedValue({ id: "user-1", isActive: true, pinHash } as any);
+      restaurantMemberRepository.findActiveByUserId.mockResolvedValue([buildMember()]);
+
+      // Act
+      await usecase.execute({ email: "aarati@lets-dine.test", pin: PIN, deviceId: "device-abc-123" });
+      await usecase.execute({ email: "aarati@lets-dine.test", pin: PIN });
+
+      // Assert
+      expect(restaurantMemberRepository.recordSignInDevice).toHaveBeenCalledTimes(1);
+      expect(restaurantMemberRepository.recordSignInDevice).toHaveBeenCalledWith("member-1", "device-abc-123", expect.any(Date));
     });
 
     it("should not stamp anything when the PIN is wrong", async () => {

@@ -14,14 +14,14 @@ export class FetchAllAuditLogsUsecase {
   ) {}
 
   async execute(query: FetchAuditLogsQuery, authEntity: AuthEntity): Promise<PaginatedResponse<IAuditLog>> {
-    const { action, actorId, from: requestedFrom, to, ...pagination } = query;
+    const { action, actorId, subject: subjects, from: requestedFrom, to, ...pagination } = query;
 
     // History older than the plan's retention window is not served, whatever range was asked for.
     const { features } = await this.entitlementService.getEntitlements(authEntity.restaurantId);
     const from = clampToRetention(requestedFrom, features.auditRetentionDays, new Date());
 
     return this.auditLogRepository.fetchAll(
-      { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId, action, actorId, from, to },
+      { restaurantId: authEntity.restaurantId, branchId: authEntity.branchId, action, actorId, subjects, from, to },
       pagination
     );
   }

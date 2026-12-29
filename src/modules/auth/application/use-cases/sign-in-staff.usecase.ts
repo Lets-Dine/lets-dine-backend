@@ -42,9 +42,11 @@ export class SignInStaffUsecase {
     const scope = await this.branchScopeService.resolve(membership, dto.branchId);
     const accessToken = await this.authTokenService.issue(membership, { branchId: scope.active.id, branchIds: scope.branchIds });
 
-    // Only feeds "last active" on the platform list, so it must never cost anyone their sign-in.
+    // Only feeds "last active" and the shared-login hint, so it must never cost anyone their sign-in.
     try {
-      await this.restaurantMemberRepository.touchLastSignIn(membership.id, new Date());
+      const now = new Date();
+      await this.restaurantMemberRepository.touchLastSignIn(membership.id, now);
+      if (dto.deviceId) await this.restaurantMemberRepository.recordSignInDevice(membership.id, dto.deviceId, now);
     } catch (error) {
       this.logger.error(`Could not record sign-in for member ${membership.id}`, error instanceof Error ? error.stack : String(error));
     }

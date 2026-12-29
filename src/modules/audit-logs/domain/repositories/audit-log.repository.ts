@@ -21,6 +21,8 @@ export interface IAuditLogsFetchQuery {
   branchId: string;
   action?: AuditAction;
   actorId?: string;
+  /** Any of these exact subjects. */
+  subjects?: string[];
   from?: Date;
   to?: Date;
 }

@@ -28,6 +28,8 @@ export interface IStaffMembersFetchQuery {
 }
 
 export interface IStaffMembersFetchOptions extends IPaginationOptions {
+  /** Counts each member's devices signed in since this moment into `recentDeviceCount`. */
+  devicesSince?: Date;
   tx?: PrismaTransaction;
 }
 
@@ -51,6 +53,8 @@ export abstract class RestaurantMemberRepository {
   ): Promise<{ role: StaffRole; permissions?: Permission[] } | null>;
   /** Records a sign-in. Deliberately not part of `update`, which is for staff management and bumps who edited the row. */
   abstract touchLastSignIn(id: string, at: Date): Promise<void>;
+  /** Upserts the (member, device) row and bumps its time, so each device is counted once however often it signs in. */
+  abstract recordSignInDevice(memberId: string, deviceId: string, at: Date): Promise<void>;
   abstract countActiveByRole(restaurantId: string, role: StaffRole, options?: RestaurantMemberFetchOptions): Promise<number>;
   abstract create(data: IRestaurantMemberCreate, options?: { tx?: PrismaTransaction }): Promise<IStaffMember>;
   abstract update(id: string, data: IRestaurantMemberUpdate, transaction?: PrismaTransaction): Promise<IStaffMember>;

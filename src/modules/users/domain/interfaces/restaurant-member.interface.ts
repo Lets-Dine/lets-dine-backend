@@ -27,6 +27,11 @@ export interface IStaffMember extends IRestaurantMember {
   customRoleName: string | null;
   grantedPermissions: Permission[];
   revokedPermissions: Permission[];
+  lastSignInAt: Date | null;
+  /** Distinct devices this login was signed in on lately; only set on the staff list. Several on one login means it is shared. */
+  recentDeviceCount?: number;
+  /** Staff list only: a non-owner login signed in on enough devices lately that a team is probably sharing it. */
+  likelyShared?: boolean;
   /** Resolved list (custom role + overrides); undefined means the base role's. */
   permissions?: Permission[];
 }

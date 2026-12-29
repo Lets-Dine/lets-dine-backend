@@ -79,6 +79,15 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
     await this.prisma.restaurantMember.update({ where: { id }, data: { lastSignInAt: at }, select: { id: true } });
   }
 
+  async recordSignInDevice(memberId: string, deviceId: string, at: Date): Promise<void> {
+    await this.prisma.memberSignInDevice.upsert({
+      where: { memberId_deviceId: { memberId, deviceId } },
+      create: { memberId, deviceId, lastSignInAt: at },
+      update: { lastSignInAt: at },
+      select: { id: true },
+    });
+  }
+
   async countActiveByRole(restaurantId: string, role: StaffRole, options?: RestaurantMemberFetchOptions): Promise<number> {
     const prisma = options?.tx ?? this.prisma;
     return prisma.restaurantMember.count({ where: { restaurantId, role, isActive: true } });
@@ -137,7 +146,23 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
       options?.returnCount === false ? Promise.resolve(-1) : prisma.restaurantMember.count({ where }),
     ]);
 
-    return { rows: rows.map(member => this.toStaffMember(member)), count: count ?? 0 };
+    const deviceCounts = new Map<string, number>();
+    if (options?.devicesSince && rows.length > 0) {
+      const grouped = await prisma.memberSignInDevice.groupBy({
+        by: ["memberId"],
+        where: { memberId: { in: rows.map(member => member.id) }, lastSignInAt: { gte: options.devicesSince } },
+        _count: { _all: true },
+      });
+      for (const group of grouped) deviceCounts.set(group.memberId, group._count._all);
+    }
+
+    return {
+      rows: rows.map(member => ({
+        ...this.toStaffMember(member),
+        ...(options?.devicesSince && { recentDeviceCount: deviceCounts.get(member.id) ?? 0 }),
+      })),
+      count: count ?? 0,
+    };
   }
 
   private toStaffMember(member: MemberWithUser): IStaffMember {
@@ -159,6 +184,7 @@ class RestaurantMemberRepositoryImpl implements RestaurantMemberRepository {
       grantedPermissions: member.grantedPermissions as Permission[],
       revokedPermissions: member.revokedPermissions as Permission[],
       permissions: resolveMemberPermissions(member),
+      lastSignInAt: member.lastSignInAt,
       createdAt: member.createdAt,
       updatedAt: member.updatedAt,
     };

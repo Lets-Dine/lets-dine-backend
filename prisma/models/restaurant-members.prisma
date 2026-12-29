@@ -20,11 +20,12 @@ model RestaurantMember {
   createdBy          String?   @map("created_by") @db.Uuid
   updatedBy          String?   @map("updated_by") @db.Uuid
 
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branches   BranchMember[]
-  devices    DeviceToken[]
-  customRole CustomRole?    @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant    Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branches      BranchMember[]
+  devices       DeviceToken[]
+  signInDevices MemberSignInDevice[]
+  customRole    CustomRole?          @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
 
   @@unique([restaurantId, userId])
   @@index([userId])
