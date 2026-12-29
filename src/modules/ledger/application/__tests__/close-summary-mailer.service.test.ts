@@ -33,6 +33,10 @@ function defaultAnalytics() {
       { orderType: "PICKUP", orders: 6, total: 680000 },
     ]),
     fetchUpsellTotals: jest.fn().mockResolvedValue({ items: 14, revenue: 168000 }),
+    fetchWaiterPerformance: jest.fn().mockResolvedValue([
+      { memberId: "m1", name: "Sita", orders: 12, items: 30, revenue: 1, upsellOrders: 3, upsellItems: 5, upsellRevenue: 1 },
+      { memberId: "m2", name: "Ram", orders: 9, items: 20, revenue: 1, upsellOrders: 0, upsellItems: 0, upsellRevenue: 1 },
+    ]),
     fetchWeekdayHourOrders: jest.fn().mockResolvedValue([
       { weekday: 0, hour: 13, orders: 9 },
       { weekday: 0, hour: 19, orders: 14 },
@@ -226,6 +230,27 @@ describe("CloseSummaryMailer", () => {
     expect(text).toContain("7 PM - 8 PM");
     expect(html).toContain("Top dishes");
     expect(text).toContain("Added from suggestions - 14 items");
+  });
+
+  it("ranks the top staff by orders and by suggestions, explains each, and leaves out anyone on zero", async () => {
+    const { mailer, email } = build([{ email: "a@x.com" }]);
+    await mailer.send(close, [], SINCE);
+
+    const { text, html } = email.send.mock.calls[0][0];
+    expect(text).toContain("Top staff - most orders:\n1. Sita - 12 orders\n2. Ram - 9 orders");
+    expect(text).toContain("Top staff - most suggestions sold:\n1. Sita - 5 dishes\n(");
+    expect(html).toContain("Adding a dish to someone else&#39;s order counts too.");
+    expect(html).toContain("Top staff - most suggestions sold");
+  });
+
+  it("drops only the staff board when it cannot be read", async () => {
+    const broken = { ...defaultAnalytics(), fetchWaiterPerformance: jest.fn().mockRejectedValue(new Error("db")) };
+    const { mailer, email } = build([{ email: "a@x.com" }], broken);
+    await mailer.send(close, [], SINCE);
+
+    const { text } = email.send.mock.calls[0][0];
+    expect(text).not.toContain("Top staff");
+    expect(text).toContain("Orders completed");
   });
 
   it("still sends the email, without order figures, when they cannot be read", async () => {

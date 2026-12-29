@@ -14,6 +14,10 @@ export const paragraph = (text: string) =>
 export const note = (text: string) =>
   `<p style="margin:24px 0 0;font-family:${FONT.sans};font-size:13px;line-height:1.6;color:${COLOUR.inkFaint};">${escapeHtml(text)}</p>`;
 
+/** A short plain-words explanation right under a table, where a page would put a "?" tooltip. */
+export const hint = (text: string) =>
+  `<p style="margin:8px 0 0;font-family:${FONT.sans};font-size:13px;line-height:1.5;color:${COLOUR.inkFaint};">${escapeHtml(text)}</p>`;
+
 /** A one-time code in a quiet panel. Monospace is for the code itself: the digits line up and read unambiguously. */
 export const codeBlock = (code: string) =>
   `<table role="presentation" width="100%" cellspacing="0" cellpadding="0">

@@ -2,7 +2,7 @@ import { formatMinor } from "../../utils/money.util";
 import { IEmail } from "../email.service";
 import { BRAND, COLOUR, FONT } from "./brand";
 import { renderEmailLayout } from "./branded-layout";
-import { button, heading, IRow, logoTile, note, paragraph, pill, quote, rows, section } from "./email-blocks";
+import { button, heading, hint, IRow, logoTile, note, paragraph, pill, quote, rows, section } from "./email-blocks";
 import { escapeHtml } from "./html";
 
 /** What the orders did over the same period. Every part is optional-by-absence: an empty list or null just drops its line. */
@@ -22,7 +22,22 @@ export interface IDayStats {
   upsell: { items: number; revenue: number } | null;
   /** Restaurant-local hour (0-23). */
   busiestHour: { hour: number; orders: number } | null;
+  /** The staff board for the period: top three (ties share a place) by orders taken and by suggested dishes sold. Null when unreadable. */
+  topStaff: { orders: IStaffPlace[]; suggestions: IStaffPlace[] } | null;
 }
+
+export interface IStaffPlace {
+  rank: number;
+  name: string;
+  value: number;
+}
+
+/** The same plain words the staff board's "?" shows, told to the owner about the team. */
+const STAFF_HELP = {
+  orders: "Orders each person took. Adding a dish to someone else's order counts too.",
+  suggestions:
+    'Dishes each person added from the "Ask about" suggestions while taking an order. Two plates count as two. Dishes diners picked themselves are not counted here.',
+};
 
 /** Stock that needs a look. Warns only: every list is capped, empty parts are left out. */
 export interface IStockWatch {
@@ -122,6 +137,10 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
     : [];
   const dishRows: IRow[] = (s?.topDishes ?? []).map(t => ({ cells: [t.name, `${t.units} sold`, money(t.revenue)] }));
   const mixRows: IRow[] = (s?.mix ?? []).map(m => ({ cells: [m.label, `${m.orders} orders`, money(m.total)] }));
+  const placeRows = (places: IStaffPlace[] | undefined, one: string, many: string): IRow[] =>
+    (places ?? []).map(p => ({ cells: [`${p.rank}. ${p.name}`, `${p.value} ${p.value === 1 ? one : many}`] }));
+  const staffOrders = placeRows(s?.topStaff?.orders, "order", "orders");
+  const staffSuggestions = placeRows(s?.topStaff?.suggestions, "dish", "dishes");
   const k = d.stock;
   const names = (xs: string[], total: number) => xs.join(", ") + (total > xs.length ? ` and ${total - xs.length} more` : "");
   const stockRows: IRow[] = k
@@ -185,6 +204,10 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
     ...(glance.length ? ["", "Orders:", ...glance.map(r => r.cells.filter(Boolean).join(" - "))] : []),
     ...(dishRows.length ? ["", "Top dishes:", ...dishRows.map(r => r.cells.join(" - "))] : []),
     ...(mixRows.length ? ["", "Order mix:", ...mixRows.map(r => r.cells.join(" - "))] : []),
+    ...(staffOrders.length ? ["", "Top staff - most orders:", ...staffOrders.map(r => r.cells.join(" - ")), `(${STAFF_HELP.orders})`] : []),
+    ...(staffSuggestions.length
+      ? ["", "Top staff - most suggestions sold:", ...staffSuggestions.map(r => r.cells.join(" - ")), `(${STAFF_HELP.suggestions})`]
+      : []),
     ...(stockRows.length ? ["", "Stock to watch:", ...stockRows.map(r => r.cells.join(": "))] : []),
     "",
     `Accounts (${d.currency}):`,
@@ -216,6 +239,10 @@ export function dayCloseEmail(d: IDayCloseEmail): Omit<IEmail, "to"> {
         ...(glance.length ? [section("Orders", rows(glance))] : []),
         ...(dishRows.length ? [section("Top dishes", rows(dishRows))] : []),
         ...(mixRows.length ? [section("Order mix", rows(mixRows))] : []),
+        ...(staffOrders.length ? [section("Top staff - most orders", rows(staffOrders) + hint(STAFF_HELP.orders))] : []),
+        ...(staffSuggestions.length
+          ? [section("Top staff - most suggestions sold", rows(staffSuggestions) + hint(STAFF_HELP.suggestions))]
+          : []),
         ...(stockRows.length ? [section("Stock to watch", rows(stockRows))] : []),
         ...(movements.length ? [section("Money moved", rows(movements))] : []),
         section("Accounts", rows(accountRows, ["Account", "Expected", "Counted", "Difference"])),

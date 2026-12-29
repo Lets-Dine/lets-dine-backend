@@ -7,6 +7,7 @@ import { InsightsService } from "../../analytics/application/insights.service";
 import { IInsight } from "../../analytics/domain/interfaces/insights.interface";
 import { isLastDayOfMonth, resolveComparisonRanges } from "../../analytics/domain/utils/resolve-comparison-range.util";
 import { AnalyticsRepository } from "../../analytics/domain/repositories/analytics.repository";
+import { rankStaffBoard } from "../../analytics/domain/utils/rank-staff-board.util";
 import { InventoryRepository } from "../../inventory/domain/repositories/inventory.repository";
 import { summarizeWaste } from "../../inventory/domain/utils/waste.util";
 import { RestaurantRepository } from "../../restaurants/domain/repositories/restaurant.repository";
@@ -161,7 +162,7 @@ export class CloseSummaryMailer {
       const range = { from: since, to: close.closedAt };
       const week = 7 * 24 * 60 * 60 * 1000;
       const lastWeek = { from: new Date(since.getTime() - week), to: new Date(close.closedAt.getTime() - week) };
-      const [now, before, dishes, mix, hours, upsell] = await Promise.all([
+      const [now, before, dishes, mix, hours, upsell, waiters] = await Promise.all([
         this.analyticsRepository.fetchOrderSummary(scope, range),
         this.analyticsRepository.fetchOrderSummary(scope, lastWeek),
         this.analyticsRepository.fetchTopSellingDishes(scope, range),
@@ -171,7 +172,17 @@ export class CloseSummaryMailer {
         this.analyticsRepository
           .fetchUpsellTotals(scope, range)
           .catch(() => null),
+        this.analyticsRepository.fetchWaiterPerformance(scope, range).catch((error: Error) => {
+          this.logger.warn(`Staff board for branch ${close.branchId} left out of the day-close summary: ${error.message}`);
+          return null;
+        }),
       ]);
+      // Same ranking the staff see on their board, for the same window as the rest of the email. No viewer, so only the top.
+      const place = (value: (w: NonNullable<typeof waiters>[number]) => number) =>
+        rankStaffBoard(
+          (waiters ?? []).map(w => ({ memberId: w.memberId, name: w.name, value: value(w) })),
+          ""
+        ).top.map(({ rank, name, value }) => ({ rank, name, value }));
       return {
         orders: now.completed,
         averageOrder: now.averageOrderValue,
@@ -183,6 +194,7 @@ export class CloseSummaryMailer {
         mix: orderMix(mix),
         upsell: upsell && upsell.items > 0 ? upsell : null,
         busiestHour: busiestHour(hours),
+        topStaff: waiters ? { orders: place(w => w.orders), suggestions: place(w => w.upsellItems) } : null,
       };
     } catch (error) {
       this.logger.warn(`Order figures for branch ${close.branchId} left out of the day-close summary: ${(error as Error).message}`);
