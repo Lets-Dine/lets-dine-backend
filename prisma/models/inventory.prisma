@@ -119,8 +119,10 @@ model StockLot {
   ingredientId String    @map("ingredient_id") @db.Uuid
   /// Null for opening stock, or a delivery with no supplier named.
   supplier     String?   @map("supplier")
-  /// What was paid for the whole lot, integer minor units.
+  /// What was paid for the whole lot, integer minor units, after any discount.
   cost         Int?      @map("cost")
+  /// Money the supplier knocked off the price, minor units. `cost` is already net of it; the list price is cost + discount.
+  discount     Int       @default(0) @map("discount")
   quantity     Int       @map("quantity")
   remaining    Int       @map("remaining")
   receivedAt   DateTime  @default(now()) @map("received_at")

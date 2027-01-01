@@ -5,7 +5,14 @@ import { SuppliersRepository } from "../../../domain/repositories/suppliers.repo
 import { RecordSupplierPaymentUsecase } from "../record-supplier-payment.usecase";
 
 const authUser = buildAuthEntity();
-const input = (over = {}) => ({ supplier: "ram traders", amount: 3000, method: "CASH" as const, note: "", ...over });
+const input = (over = {}) => ({
+  supplier: "ram traders",
+  direction: "OUT" as const,
+  amount: 3000,
+  method: "CASH" as const,
+  note: "",
+  ...over,
+});
 const stats = (credit: number) =>
   new Map([["ram traders", { name: "Ram Traders", deliveries: 2, spent: 9000, credit, lastDeliveryAt: null }]]);
 

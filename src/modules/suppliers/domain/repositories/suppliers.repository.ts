@@ -1,4 +1,5 @@
 import { PaymentMethod, SupplierIssueKind } from "@prisma/client";
+import { PrismaTransaction } from "../../../../common/prisma/prisma.types";
 import { IOtherPrice } from "../utils/supplier-prices.util";
 import { IDelivery, IIssue, IReturn, INamedStats, IPayment, ISupplierRecord } from "../interfaces/suppliers.interface";
 
@@ -14,7 +15,20 @@ export interface IPaymentCreate {
   createdByName: string;
 }
 
+export interface IAdjustmentCreate {
+  restaurantId: string;
+  branchId: string;
+  supplier: string;
+  /** What comes off the balance: negative adds to what is owed. */
+  amount: number;
+  note: string;
+  createdBy: string;
+}
+
 export abstract class SuppliersRepository {
+  abstract transaction<T>(fn: (tx: PrismaTransaction) => Promise<T>): Promise<T>;
+  /** A balance correction: no cash-book entry, since no money moves. */
+  abstract createAdjustment(data: IAdjustmentCreate, tx: PrismaTransaction): Promise<IPayment>;
   abstract findSuppliers(restaurantId: string): Promise<ISupplierRecord[]>;
   abstract findSupplier(id: string, restaurantId: string): Promise<ISupplierRecord | null>;
   /** Matched without regard to case. */

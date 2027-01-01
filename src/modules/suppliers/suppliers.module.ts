@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { AuditLogsModule } from "../audit-logs/audit-logs.module";
+import { AdjustSupplierBalanceUsecase } from "./application/use-cases/adjust-supplier-balance.usecase";
 import { CreateSupplierUsecase } from "./application/use-cases/create-supplier.usecase";
 import { FetchSupplierDetailUsecase } from "./application/use-cases/fetch-supplier-detail.usecase";
 import { FetchSupplierDeliveriesUsecase } from "./application/use-cases/fetch-supplier-deliveries.usecase";
@@ -12,6 +14,7 @@ import SuppliersRepositoryImpl from "./infrastructure/repositories/suppliers.rep
 import { SuppliersController } from "./interfaces/http/suppliers.controller";
 
 @Module({
+  imports: [AuditLogsModule],
   controllers: [SuppliersController],
   providers: [
     ListSuppliersUsecase,
@@ -19,6 +22,7 @@ import { SuppliersController } from "./interfaces/http/suppliers.controller";
     CreateSupplierUsecase,
     UpdateSupplierUsecase,
     RecordSupplierPaymentUsecase,
+    AdjustSupplierBalanceUsecase,
     LogSupplierIssueUsecase,
     FetchSupplierDeliveriesUsecase,
     FetchSupplierPricesUsecase,

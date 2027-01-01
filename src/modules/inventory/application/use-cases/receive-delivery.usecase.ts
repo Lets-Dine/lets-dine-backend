@@ -44,6 +44,7 @@ export class ReceiveDeliveryUsecase {
           receivedAt,
           supplier: supplier || undefined,
           cost: dto.cost || undefined,
+          discount: dto.discount,
           quantity: dto.quantity,
           createdBy: authEntity.sub,
           onCredit: dto.onCredit,

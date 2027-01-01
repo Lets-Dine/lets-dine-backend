@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { AuthEntity } from "../../../../common/interfaces";
 import { IDeliveryStats, ISupplierListItem } from "../../domain/interfaces/suppliers.interface";
 import { SuppliersRepository } from "../../domain/repositories/suppliers.repository";
-import { owedOf } from "../../domain/utils/owed.util";
+import { balanceOf, owedOf } from "../../domain/utils/owed.util";
 
 const NONE: IDeliveryStats = { deliveries: 0, spent: 0, credit: 0, lastDeliveryAt: null };
 
@@ -31,6 +31,7 @@ export class ListSuppliersUsecase {
       credit: st.credit,
       lastDeliveryAt: st.lastDeliveryAt,
       owed: owedOf(st.credit, paid.get(name.toLowerCase()) ?? 0),
+      balance: balanceOf(st.credit, paid.get(name.toLowerCase()) ?? 0),
     });
     const items = [
       // An archived supplier is hidden until it has deliveries, so its history never shows as an unsaved name.

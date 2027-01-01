@@ -66,6 +66,8 @@ export interface ILotCreate {
   receivedAt?: Date;
   supplier?: string;
   cost?: number;
+  /** Knocked off the price; `cost` is already net of it. */
+  discount?: number;
   quantity: number;
   createdBy?: string;
   /** Sent from another branch: not a delivery here, so it stays out of supplier totals. */

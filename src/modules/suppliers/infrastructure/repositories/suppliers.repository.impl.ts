@@ -1,11 +1,13 @@
 import { Injectable } from "@nestjs/common";
-import { ExpenseKind, SupplierIssueKind } from "@prisma/client";
+import { ExpenseKind, SupplierIssueKind, SupplierPaymentKind } from "@prisma/client";
+import { PrismaTransaction } from "../../../../common/prisma/prisma.types";
 import { PrismaService } from "../../../../common/prisma";
 import { IDelivery, IIssue, IReturn, INamedStats, IPayment, ISupplierRecord } from "../../domain/interfaces/suppliers.interface";
 import { IOtherPrice } from "../../domain/utils/supplier-prices.util";
-import { IPaymentCreate, SuppliersRepository } from "../../domain/repositories/suppliers.repository";
+import { IAdjustmentCreate, IPaymentCreate, SuppliersRepository } from "../../domain/repositories/suppliers.repository";
 
 const SELECT = { id: true, name: true, phone: true, note: true, isArchived: true };
+const PAYMENT_SELECT = { id: true, amount: true, method: true, kind: true, note: true, createdAt: true };
 /** Case-insensitive equality. Prisma compiles this to ILIKE, so `%`, `_` and `\` in a name are escaped to match literally. */
 const same = (supplier: string) => ({ equals: supplier.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const });
 
@@ -98,6 +100,7 @@ class SuppliersRepositoryImpl implements SuppliersRepository {
         quantity: true,
         remaining: true,
         cost: true,
+        discount: true,
         onCredit: true,
         ingredient: { select: { id: true, name: true, unit: true } },
       },
@@ -118,6 +121,7 @@ class SuppliersRepositoryImpl implements SuppliersRepository {
       unit: l.ingredient.unit,
       quantity: l.quantity,
       cost: l.cost,
+      discount: l.discount,
       onCredit: l.onCredit,
     }));
   }
@@ -181,8 +185,16 @@ class SuppliersRepositoryImpl implements SuppliersRepository {
       where: { branchId, supplier: same(supplier) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit,
-      select: { id: true, amount: true, method: true, note: true, createdAt: true },
+      select: PAYMENT_SELECT,
     });
+  }
+
+  transaction<T>(fn: (tx: PrismaTransaction) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(fn);
+  }
+
+  async createAdjustment(data: IAdjustmentCreate, tx: PrismaTransaction): Promise<IPayment> {
+    return tx.supplierPayment.create({ data: { ...data, kind: SupplierPaymentKind.ADJUSTMENT }, select: PAYMENT_SELECT });
   }
 
   async createPayment(data: IPaymentCreate): Promise<IPayment> {
@@ -197,7 +209,7 @@ class SuppliersRepositoryImpl implements SuppliersRepository {
           note: data.note,
           createdBy: data.createdBy,
         },
-        select: { id: true, amount: true, method: true, note: true, createdAt: true },
+        select: PAYMENT_SELECT,
       });
       // The money leaves now, so the cash book hears about it now (the delivery itself booked nothing).
       await tx.expense.create({

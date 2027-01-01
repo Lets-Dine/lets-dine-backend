@@ -5,7 +5,7 @@ import { AuthEntity } from "../../../../common/interfaces";
 import { SUPPLIERS_ERROR_MESSAGES } from "../../domain/constants";
 import { ISupplierDetail } from "../../domain/interfaces/suppliers.interface";
 import { SuppliersRepository } from "../../domain/repositories/suppliers.repository";
-import { owedOf } from "../../domain/utils/owed.util";
+import { balanceOf, owedOf } from "../../domain/utils/owed.util";
 import { ingredientPrices, withCheaper } from "../../domain/utils/supplier-prices.util";
 
 /** The page shows this many; the rest is one tap away in a modal. */
@@ -53,6 +53,7 @@ export class FetchSupplierDetailUsecase {
       credit: st.credit,
       lastDeliveryAt: st.lastDeliveryAt,
       owed: owedOf(st.credit, paid.get(shown.toLowerCase()) ?? 0),
+      balance: balanceOf(st.credit, paid.get(shown.toLowerCase()) ?? 0),
       deliveriesList: deliveries.slice(0, PREVIEW),
       deliveriesTotal: st.deliveries,
       prices: withCheaper(shownPrices, others),

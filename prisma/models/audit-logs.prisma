@@ -27,6 +27,7 @@ model AuditLog {
 
 enum AuditAction {
   loyalty_adjusted
+  supplier_balance_adjusted
   loyalty_program_updated
   price_changed
   availability_changed

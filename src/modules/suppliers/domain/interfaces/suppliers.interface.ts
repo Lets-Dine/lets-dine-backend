@@ -1,4 +1,4 @@
-import { PaymentMethod, SupplierIssueKind } from "@prisma/client";
+import { PaymentMethod, SupplierIssueKind, SupplierPaymentKind } from "@prisma/client";
 
 export interface ISupplierRecord {
   id: string;
@@ -31,6 +31,8 @@ export interface ISupplierListItem extends IDeliveryStats {
   note: string;
   /** Minor units still owed for credit deliveries. */
   owed: number;
+  /** Signed minor units: positive is to pay, negative is to collect (an advance, or a balance set by hand). */
+  balance: number;
 }
 
 export interface IDelivery {
@@ -40,8 +42,10 @@ export interface IDelivery {
   ingredientName: string;
   unit: string;
   quantity: number;
-  /** Minor units for the whole delivery; null when no price was entered. */
+  /** Minor units for the whole delivery, after any discount; null when no price was entered. */
   cost: number | null;
+  /** Minor units knocked off the price. */
+  discount: number;
   onCredit: boolean;
   /** What is left of this delivery on the shelf side of the books (the most that can go back). */
   remaining: number;
@@ -68,8 +72,10 @@ export interface IIngredientPrice {
 
 export interface IPayment {
   id: string;
+  /** What came off the balance; negative for an adjustment that added to it. */
   amount: number;
   method: PaymentMethod;
+  kind: SupplierPaymentKind;
   note: string;
   createdAt: Date;
 }

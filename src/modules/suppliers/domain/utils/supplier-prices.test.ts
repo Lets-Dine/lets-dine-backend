@@ -8,6 +8,7 @@ const d = (id: string, day: number, quantity: number, cost: number | null) => ({
   unit: "g",
   quantity,
   cost,
+  discount: 0,
   onCredit: false,
   remaining: quantity,
   refunded: 0,

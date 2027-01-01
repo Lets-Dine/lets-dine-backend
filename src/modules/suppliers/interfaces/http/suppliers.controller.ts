@@ -3,12 +3,14 @@ import { AbilityGuard, AuthGuard, AuthUser, CheckPolicies, checkPermissionRules 
 import { type AuthEntity, IHttpResponse } from "../../../../common/interfaces";
 import { buildHttpResponse } from "../../../../common/utils";
 import {
+  AdjustBalanceDto,
   CreateSupplierDto,
   FetchSupplierPageDto,
   LogIssueDto,
   RecordPaymentDto,
   UpdateSupplierDto,
 } from "../../application/dto/suppliers.dto";
+import { AdjustSupplierBalanceUsecase } from "../../application/use-cases/adjust-supplier-balance.usecase";
 import { CreateSupplierUsecase } from "../../application/use-cases/create-supplier.usecase";
 import { FetchSupplierDetailUsecase } from "../../application/use-cases/fetch-supplier-detail.usecase";
 import { FetchSupplierDeliveriesUsecase } from "../../application/use-cases/fetch-supplier-deliveries.usecase";
@@ -41,7 +43,8 @@ export class SuppliersController {
     private readonly recordSupplierPaymentUsecase: RecordSupplierPaymentUsecase,
     private readonly logSupplierIssueUsecase: LogSupplierIssueUsecase,
     private readonly fetchSupplierDeliveriesUsecase: FetchSupplierDeliveriesUsecase,
-    private readonly fetchSupplierPricesUsecase: FetchSupplierPricesUsecase
+    private readonly fetchSupplierPricesUsecase: FetchSupplierPricesUsecase,
+    private readonly adjustSupplierBalanceUsecase: AdjustSupplierBalanceUsecase
   ) {}
 
   @Get()
@@ -91,6 +94,13 @@ export class SuppliersController {
   @CheckPolicies(checkPermissionRules([["inventory:manage"]]))
   async pay(@Body() dto: RecordPaymentDto, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IPayment>> {
     return buildHttpResponse(await this.recordSupplierPaymentUsecase.execute(dto, authEntity), SUPPLIERS_SUCCESS_MESSAGES.PAYMENT_RECORDED);
+  }
+
+  @Post("adjustments")
+  @UseGuards(...VIEW)
+  @CheckPolicies(checkPermissionRules([["inventory:manage"]]))
+  async adjust(@Body() dto: AdjustBalanceDto, @AuthUser() authEntity: AuthEntity): Promise<IHttpResponse<IPayment>> {
+    return buildHttpResponse(await this.adjustSupplierBalanceUsecase.execute(dto, authEntity), SUPPLIERS_SUCCESS_MESSAGES.BALANCE_ADJUSTED);
   }
 
   @Post("issues")
