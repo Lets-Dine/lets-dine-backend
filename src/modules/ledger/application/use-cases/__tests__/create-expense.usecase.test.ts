@@ -55,14 +55,14 @@ describe("CreateExpenseUsecase", () => {
     );
   });
 
-  it("a deposit must leave the drawer; a withdrawal must go back to it", async () => {
+  it("a transfer can go between any two different accounts", async () => {
     const { usecase } = build();
     await expect(
       usecase.execute({ ...base, kind: ExpenseKind.DEPOSIT, accountId: "bank", toAccountId: "wallet" }, authUser)
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).resolves.toBeDefined();
     await expect(
       usecase.execute({ ...base, kind: ExpenseKind.WITHDRAWAL, accountId: "drawer", toAccountId: "bank" }, authUser)
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).resolves.toBeDefined();
   });
 
   it("a transfer cannot move money between an account and itself", async () => {

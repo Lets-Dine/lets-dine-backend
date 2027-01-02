@@ -55,11 +55,6 @@ export class CreateExpenseUsecase {
     if (dto.accountId === dto.toAccountId) throw new BadRequestException(LEDGER_ERROR_MESSAGES.TRANSFER_SAME_ACCOUNT);
     const from = await this.usableAccount(dto.accountId, scope);
     const to = await this.usableAccount(dto.toAccountId, scope);
-    // A deposit takes drawer cash to an off-cash account; a withdrawal takes it back. Anything else would break the drawer maths.
-    const fromCash = from.type === MoneyAccountType.CASH;
-    const correctSides =
-      dto.kind === ExpenseKind.DEPOSIT ? fromCash && to.type !== MoneyAccountType.CASH : !fromCash && to.type === MoneyAccountType.CASH;
-    if (!correctSides) throw new BadRequestException(LEDGER_ERROR_MESSAGES.TRANSFER_WRONG_SIDES);
     // Transfers are drawer-side rows, as they always were.
     return { method: PaymentMethod.CASH, accountId: from.id, toAccountId: to.id };
   }

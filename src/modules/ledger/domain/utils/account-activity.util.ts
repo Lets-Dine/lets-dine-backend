@@ -81,19 +81,15 @@ export function accountActivity(
         if (at.id) flowOf(at.id).receipts += e.amount;
         break;
       }
-      case ExpenseKind.DEPOSIT: {
-        // Drawer → bank. The validation at create time makes sure the source is a CASH account and the destination is not.
-        const from = locate(e.accountId, "cash");
-        const to = locate(e.toAccountId, "bank");
-        totals.deposits += e.amount;
-        if (from.id) flowOf(from.id).transfersOut += e.amount;
-        if (to.id) flowOf(to.id).transfersIn += e.amount;
-        break;
-      }
+      case ExpenseKind.DEPOSIT:
       case ExpenseKind.WITHDRAWAL: {
-        const from = locate(e.accountId, "bank");
-        const to = locate(e.toAccountId, "cash");
-        totals.withdrawals += e.amount;
+        // Any account to any other. The kind only names the default sides for a row with no accounts; the sides that count are the accounts'.
+        const dep = e.kind === ExpenseKind.DEPOSIT;
+        const from = locate(e.accountId, dep ? "cash" : "bank");
+        const to = locate(e.toAccountId, dep ? "bank" : "cash");
+        // Only a move across the drawer edge shifts the drawer; cash→cash or bank→bank stays inside its side.
+        if (from.cash && !to.cash) totals.deposits += e.amount;
+        else if (!from.cash && to.cash) totals.withdrawals += e.amount;
         if (from.id) flowOf(from.id).transfersOut += e.amount;
         if (to.id) flowOf(to.id).transfersIn += e.amount;
         break;

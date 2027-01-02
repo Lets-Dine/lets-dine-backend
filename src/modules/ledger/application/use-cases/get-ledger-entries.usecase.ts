@@ -93,6 +93,10 @@ export class GetLedgerEntriesUsecase {
         const onCash = expense.method === "CASH";
         const fromAcc = transfer ? locate(expense.accountId, toBank ? "cash" : "bank") : null;
         const toAcc = transfer ? locate(expense.toAccountId, toBank ? "bank" : "cash") : null;
+        // Which side each end sits on: cash→cash or bank→bank moves nothing between sides.
+        const fromCash = fromAcc ? fromAcc.type === "CASH" : !toBank;
+        const toCash = toAcc ? toAcc.type === "CASH" : !toBank;
+        const sideShift = fromCash === toCash ? 0 : toCash ? expense.amount : -expense.amount;
         const singleAcc = transfer ? null : locate(expense.accountId, sideOf(expense.method));
         const accountDeltas: Record<string, number> = {};
         if (transfer) {
@@ -108,8 +112,8 @@ export class GetLedgerEntriesUsecase {
           amount: expense.amount,
           method: expense.method,
           // A transfer shifts money from one side to the other; anything else lands on the side it was paid with.
-          cashDelta: transfer ? (toBank ? -expense.amount : expense.amount) : onCash ? sign * expense.amount : 0,
-          bankDelta: transfer ? (toBank ? expense.amount : -expense.amount) : onCash ? 0 : sign * expense.amount,
+          cashDelta: transfer ? sideShift : onCash ? sign * expense.amount : 0,
+          bankDelta: transfer ? -sideShift : onCash ? 0 : sign * expense.amount,
           ...(Object.keys(accountDeltas).length > 0 && { accountDeltas }),
           ...(singleAcc && { accountName: singleAcc.name }),
           label: transfer

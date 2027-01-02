@@ -43,10 +43,6 @@ export const LEDGER_ERROR_MESSAGES = {
     message: "A transfer names both accounts, or neither to use the defaults",
   },
   TRANSFER_SAME_ACCOUNT: { key: "LEDGER_TRANSFER_SAME_ACCOUNT", message: "A transfer must move money between two different accounts" },
-  TRANSFER_WRONG_SIDES: {
-    key: "LEDGER_TRANSFER_WRONG_SIDES",
-    message: "A deposit goes from the drawer to a bank or wallet; a withdrawal goes the other way",
-  },
   TO_ACCOUNT_ONLY_FOR_TRANSFERS: {
     key: "LEDGER_TO_ACCOUNT_ONLY_FOR_TRANSFERS",
     message: "Only a deposit or withdrawal can name a second account",
