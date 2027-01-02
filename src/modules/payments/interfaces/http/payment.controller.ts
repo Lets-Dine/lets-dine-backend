@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { AbilityGuard, AuthGuard, AuthUser, CheckPolicies, checkPermissionRules } from "../../../../common/auth";
 import { ParseUuidPipe } from "../../../../common/pipes/parse-uuid.pipe";
 import { type AuthEntity, IHttpResponse, PaginatedResponse } from "../../../../common/interfaces";
@@ -7,6 +7,7 @@ import { CollectPaymentDto, RefundPaymentDto } from "../../application/dto/colle
 import { CompletePaymentDto } from "../../application/dto/complete-payment.dto";
 import { FetchPaymentsDto } from "../../application/dto/fetch-payments.dto";
 import { CollectPaymentUsecase } from "../../application/use-cases/collect-payment.usecase";
+import { VoidRefundUsecase } from "../../application/use-cases/void-refund.usecase";
 import { RefundPaymentUsecase } from "../../application/use-cases/refund-payment.usecase";
 import { ListPaymentApproversUsecase, IPaymentApprover } from "../../application/use-cases/list-payment-approvers.usecase";
 import { CompletePaymentUsecase } from "../../application/use-cases/complete-payment.usecase";
@@ -30,6 +31,7 @@ export class PaymentController {
     private readonly recordPaymentPrintUsecase: RecordPaymentPrintUsecase,
     private readonly collectPaymentUsecase: CollectPaymentUsecase,
     private readonly refundPaymentUsecase: RefundPaymentUsecase,
+    private readonly voidRefundUsecase: VoidRefundUsecase,
     private readonly fetchBilledItemsUsecase: FetchBilledItemsUsecase,
     private readonly listPaymentApproversUsecase: ListPaymentApproversUsecase
   ) {}
@@ -63,6 +65,17 @@ export class PaymentController {
     @AuthUser() authEntity: AuthEntity
   ): Promise<IHttpResponse<IPaymentWithItems>> {
     return buildHttpResponse(await this.refundPaymentUsecase.execute(id, dto, authEntity), PAYMENT_SUCCESS_MESSAGES.PAYMENT_REFUNDED);
+  }
+
+  @Delete(":id/refunds/:refundId")
+  @UseGuards(AuthGuard, AbilityGuard)
+  @CheckPolicies(checkPermissionRules([["ledger:manage"]]))
+  async voidRefund(
+    @Param("id", ParseUuidPipe) id: string,
+    @Param("refundId", ParseUuidPipe) refundId: string,
+    @AuthUser() authEntity: AuthEntity
+  ): Promise<IHttpResponse<IPaymentWithItems>> {
+    return buildHttpResponse(await this.voidRefundUsecase.execute(id, refundId, authEntity), PAYMENT_SUCCESS_MESSAGES.REFUND_VOIDED);
   }
 
   /** Logs a print of the invoice and says which one it is; call before printing so a reprint can read "Copy of Original". */

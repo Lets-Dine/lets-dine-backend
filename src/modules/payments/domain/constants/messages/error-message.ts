@@ -22,6 +22,7 @@ export const PAYMENT_ERROR_MESSAGES = {
   CREDIT_NEEDS_CUSTOMER: { key: "PAYMENT_CREDIT_NEEDS_CUSTOMER", message: "A bill left on credit needs a customer to owe it" },
   OVER_OWED: { key: "PAYMENT_OVER_OWED", message: "That is more than the customer still owes on this bill" },
   OVER_REFUND: { key: "PAYMENT_OVER_REFUND", message: "That is more than has been collected and not yet refunded on this bill" },
+  REFUND_NOT_FOUND: { key: "PAYMENT_REFUND_NOT_FOUND", message: "That refund doesn't exist on this bill (it may already be voided)" },
   KEY_REUSED: { key: "PAYMENT_KEY_REUSED", message: "That request key was already used for a different bill" },
   TENDER_NOT_REFUNDABLE: {
     key: "PAYMENT_TENDER_NOT_REFUNDABLE",

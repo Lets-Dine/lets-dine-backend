@@ -16,6 +16,7 @@ import { RestaurantsModule } from "../restaurants/restaurants.module";
 import { ApprovalAttemptLimiter, PaymentApprovalService } from "./application/payment-approval.service";
 import { ListPaymentApproversUsecase } from "./application/use-cases/list-payment-approvers.usecase";
 import { CollectPaymentUsecase } from "./application/use-cases/collect-payment.usecase";
+import { VoidRefundUsecase } from "./application/use-cases/void-refund.usecase";
 import { RefundPaymentUsecase } from "./application/use-cases/refund-payment.usecase";
 import { CompletePaymentUsecase } from "./application/use-cases/complete-payment.usecase";
 import { FetchBilledItemsUsecase } from "./application/use-cases/fetch-billed-items.usecase";
@@ -57,6 +58,7 @@ import { PublicPaymentController } from "./interfaces/http/public-payment.contro
     ApprovalAttemptLimiter,
     CollectPaymentUsecase,
     RefundPaymentUsecase,
+    VoidRefundUsecase,
     ListPaymentsUsecase,
     SummarizePaymentsUsecase,
     PaymentRegisterUsecase,
