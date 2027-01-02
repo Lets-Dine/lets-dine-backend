@@ -132,11 +132,17 @@ export class SettleDeliveryOrderUsecase {
       const opened = await this.paymentRepository.findByIdempotencyKey(scope.restaurantId, dispatchKey(order.id), { tx });
       let payment: IPaymentWithItems;
       if (opened) {
+        // The cash may already have been recorded against this bill from Receivables: only what is still owed is added,
+        // so settling after that does not count the same money twice (or trip the over-owed check).
+        let owed = opened.total - opened.paidAmount;
         for (const part of parts) {
+          const amount = Math.min(part.amount, owed);
+          if (amount <= 0) continue;
+          owed -= amount;
           const added = await this.paymentRepository.addTender(
             opened.id,
             { ...scope, createdBy: authEntity.sub, createdByName: authEntity.name },
-            part,
+            { ...part, amount },
             { tx }
           );
           if (!added) throw new ConflictException(PAYMENT_ERROR_MESSAGES.OVER_OWED);
